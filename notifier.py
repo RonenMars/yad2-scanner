@@ -1,0 +1,265 @@
+"""
+notifier.py — Telegram + Gmail delivery.
+
+Core rule (single source of truth): a listing is eligible iff notified_at IS
+NULL. flush_unnotified() selects those, sends them, and stamps notified_at=now.
+- >5 eligible  -> ONE consolidated Telegram message + ONE HTML email.
+- <=5 eligible -> individual messages (throttled to <=1 msg/sec).
+Every alert/summary goes to BOTH Telegram recipients; if one fails we log and
+continue to the other. Errors never propagate — delivery is best-effort.
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import logging
+import os
+import time
+from datetime import datetime
+from email.mime.image import MIMEImage
+from email.mime.multipart import MIMEMultipart
+from email.mime.text import MIMEText
+
+import httpx
+
+log = logging.getLogger("yad2.notifier")
+
+TG_API = "https://api.telegram.org/bot{token}/{method}"
+GMAIL_SCOPES = ["https://www.googleapis.com/auth/gmail.send"]
+
+
+# --------------------------------------------------------------------------- #
+# Telegram
+# --------------------------------------------------------------------------- #
+def _tg_token() -> str | None:
+    return os.environ.get("TELEGRAM_BOT_TOKEN")
+
+
+def _tg_chats() -> list[str]:
+    return [c for c in (os.environ.get("TELEGRAM_CHAT_ID_1"),
+                        os.environ.get("TELEGRAM_CHAT_ID_2")) if c]
+
+
+def _tg_call(method: str, payload: dict) -> bool:
+    token = _tg_token()
+    if not token:
+        log.warning("TELEGRAM_BOT_TOKEN not set — skipping Telegram")
+        return False
+    try:
+        r = httpx.post(TG_API.format(token=token, method=method),
+                       data=payload, timeout=30)
+        if r.status_code != 200:
+            log.warning("telegram %s -> %s %s", method, r.status_code, r.text[:200])
+            return False
+        return True
+    except Exception as e:  # noqa: BLE001
+        log.warning("telegram %s failed: %s", method, e)
+        return False
+
+
+def tg_send_message(text: str, disable_preview: bool = False) -> None:
+    for chat in _tg_chats():
+        ok = _tg_call("sendMessage", {
+            "chat_id": chat, "text": text, "parse_mode": "Markdown",
+            "disable_web_page_preview": disable_preview,
+        })
+        if not ok:
+            log.warning("telegram message to %s failed — continuing", chat)
+        time.sleep(1)  # <=1 msg/sec
+
+
+def tg_send_photo(photo_url: str, caption: str) -> None:
+    for chat in _tg_chats():
+        ok = _tg_call("sendPhoto", {
+            "chat_id": chat, "photo": photo_url,
+            "caption": caption, "parse_mode": "Markdown",
+        })
+        if not ok:
+            # fall back to a text message so the alert is never lost
+            _tg_call("sendMessage", {"chat_id": chat, "text": caption,
+                                     "parse_mode": "Markdown"})
+        time.sleep(1)
+
+
+# --------------------------------------------------------------------------- #
+# Gmail (OAuth2)
+# --------------------------------------------------------------------------- #
+_gmail_service = None
+
+
+def _get_gmail_service():
+    """Cached Gmail client. Auth goes through gauth so Gmail + Sheets share one
+    token.json covering both scopes (see gauth.py)."""
+    global _gmail_service
+    if _gmail_service is not None:
+        return _gmail_service
+    import gauth
+    _gmail_service = gauth.get_service("gmail", "v1")
+    if _gmail_service is None:
+        log.warning("Gmail unavailable — skipping email")
+    return _gmail_service
+
+
+def gmail_send(subject: str, html: str, thumbnail_url: str | None = None) -> None:
+    service = _get_gmail_service()
+    if not service:
+        return
+    user = os.environ.get("GMAIL_USER")
+    try:
+        if thumbnail_url:
+            msg = MIMEMultipart("related")
+            msg.attach(MIMEText(html.replace("{cid}", "cid:thumb"), "html", "utf-8"))
+            try:
+                img_bytes = httpx.get(thumbnail_url, timeout=20).content
+                img = MIMEImage(img_bytes)
+                img.add_header("Content-ID", "<thumb>")
+                img.add_header("Content-Disposition", "inline", filename="thumb.jpg")
+                msg.attach(img)
+            except Exception as e:  # noqa: BLE001 — never let the image block the email
+                log.warning("inline image failed (%s) — sending without CID", e)
+                msg = MIMEText(html.replace("{cid}", thumbnail_url), "html", "utf-8")
+        else:
+            msg = MIMEText(html.replace("{cid}", ""), "html", "utf-8")
+        msg["To"] = user
+        msg["From"] = user
+        msg["Subject"] = subject
+        raw = base64.urlsafe_b64encode(msg.as_bytes()).decode()
+        service.users().messages().send(userId="me", body={"raw": raw}).execute()
+        log.info("email sent: %s", subject)
+    except Exception as e:  # noqa: BLE001
+        log.warning("gmail send failed: %s", e)
+
+
+# --------------------------------------------------------------------------- #
+# Formatting
+# --------------------------------------------------------------------------- #
+def _features(x) -> list:
+    f = x.get("features")
+    if isinstance(f, str):
+        try:
+            return json.loads(f)
+        except Exception:  # noqa: BLE001
+            return [f]
+    return f or []
+
+
+def format_listing_tg(x: dict) -> str:
+    feats = ", ".join(_features(x))
+    addr = x.get("address") or ""
+    hood = x.get("neighborhood") or x.get("city") or ""
+    return (
+        "🏠 *דירה חדשה נמצאה*\n"
+        f"📍 {addr}, {hood}\n"
+        f"💰 ₪{x.get('price')} לחודש\n"
+        f"🛏 {x.get('rooms')} חדרים | 📐 {x.get('sqm')} מ\"ר | "
+        f"🏢 קומה {x.get('floor')}\n"
+        f"✅ {feats}\n"
+        f"🔗 {x.get('listing_url')}"
+    )
+
+
+def format_listing_html(x: dict) -> str:
+    feats = ", ".join(_features(x))
+    return (
+        f"<tr>"
+        f"<td style='padding:8px;border-bottom:1px solid #eee'>"
+        f"<b>{x.get('address') or ''}</b>, {x.get('neighborhood') or ''}<br>"
+        f"₪{x.get('price')} | {x.get('rooms')} חד' | {x.get('sqm')} מ\"ר | "
+        f"קומה {x.get('floor')}<br>"
+        f"<span style='color:#555'>{feats}</span><br>"
+        f"<a href='{x.get('listing_url')}'>{x.get('listing_url')}</a>"
+        f"</td></tr>"
+    )
+
+
+def _single_html(x: dict) -> str:
+    img = ("<img src='{cid}' style='max-width:480px;display:block;margin:12px 0'>"
+           if x.get("thumbnail_url") else "")
+    return (
+        "<div dir='rtl' style='font-family:Arial,sans-serif'>"
+        "<h2>🏠 דירה חדשה נמצאה</h2>"
+        f"<p>📍 <b>{x.get('address') or ''}</b>, {x.get('neighborhood') or ''}</p>"
+        f"<p>💰 ₪{x.get('price')} לחודש</p>"
+        f"<p>🛏 {x.get('rooms')} חדרים | 📐 {x.get('sqm')} מ\"ר | "
+        f"🏢 קומה {x.get('floor')}</p>"
+        f"<p>✅ {', '.join(_features(x))}</p>"
+        f"{img}"
+        f"<p>🔗 <a href='{x.get('listing_url')}'>{x.get('listing_url')}</a></p>"
+        "</div>"
+    )
+
+
+def _batch_html(listings: list, title: str) -> str:
+    rows = "".join(format_listing_html(x) for x in listings)
+    return (
+        f"<div dir='rtl' style='font-family:Arial,sans-serif'>"
+        f"<h2>{title}</h2>"
+        f"<table style='border-collapse:collapse;width:100%'>{rows}</table>"
+        f"</div>"
+    )
+
+
+# --------------------------------------------------------------------------- #
+# Public actions
+# --------------------------------------------------------------------------- #
+def send_block_alert() -> None:
+    """Outside quiet hours only (caller enforces quiet)."""
+    tg_send_message("⚠️ סריקה נכשלה — יד2 חסם את הבקשה")
+    gmail_send("⚠️ Yad2 scan blocked",
+               "<p dir='rtl'>סריקה נכשלה — יד2 חסם את הבקשה</p>")
+
+
+def flush_unnotified(store, now: datetime, morning: bool = False,
+                     night_summary: bool = False) -> int:
+    """Notify every listing with notified_at IS NULL, then stamp them. Returns
+    the number notified. `night_summary` titles the first post-quiet batch."""
+    eligible = store.get_unnotified()
+    if not eligible:
+        log.info("no unnotified listings to flush")
+        return 0
+
+    count = len(eligible)
+    date_str = now.strftime("%d/%m/%Y")
+    if night_summary:
+        title = f"🌅 סיכום לילה — {date_str}: נמצאו {count} דירות חדשות"
+    elif morning:
+        title = f"☀️ דירות חדשות שהצטברו — {date_str}: {count}"
+    else:
+        title = f"🆕 {count} דירות חדשות נמצאו — {date_str}"
+
+    log.info("flushing %s unnotified listings (consolidated=%s)",
+             count, count > 5)
+
+    if count > 5:
+        # ONE consolidated Telegram message + ONE email.
+        lines = [title, ""]
+        for x in eligible:
+            lines.append(
+                f"• ₪{x.get('price')} | {x.get('rooms')} חד' | "
+                f"{x.get('neighborhood') or x.get('city') or ''} — "
+                f"{x.get('listing_url')}")
+        tg_send_message("\n".join(lines), disable_preview=True)
+        gmail_send(title, _batch_html(eligible, title))
+    else:
+        # individual messages, throttled
+        if night_summary or morning:
+            tg_send_message(title)
+        for x in eligible:
+            if x.get("thumbnail_url"):
+                tg_send_photo(x["thumbnail_url"], format_listing_tg(x))
+            else:
+                tg_send_message(format_listing_tg(x))
+            subject = (f"🏠 דירה חדשה — {x.get('address') or ''} | "
+                       f"₪{x.get('price')}")
+            gmail_send(subject, _single_html(x), x.get("thumbnail_url"))
+
+    store.mark_notified([x["listing_id"] for x in eligible], now)
+    log.info("marked %s listings notified", count)
+    return count
+
+
+def send_summary_message(subject: str, tg_text: str, html: str) -> None:
+    """Used by summarizer to fan a built summary out to both channels."""
+    tg_send_message(tg_text, disable_preview=True)
+    gmail_send(subject, html)

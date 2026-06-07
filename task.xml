@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-16"?>
+<!--
+  Yad2 Rental Scanner — Windows Task Scheduler definition.
+
+  Triggers: every 3 hours (00,03,06,09,12,15,18,21) via a daily trigger that
+  repeats every PT3H across a full day, PLUS a dedicated 08:30 trigger.
+
+  Catch-up (the Windows equivalent of systemd Persistent):
+    StartWhenAvailable = true  -> runs a missed trigger as soon as the PC wakes.
+    RestartOnFailure   = PT10M x3.
+    WakeToRun          = true  -> wakes the machine to run overnight scrapes.
+
+  Runs whether the user is logged on or not (LogonType=Password) so the
+  headless job works unattended (Task Scheduler stores the credentials on
+  import). Output: scan.log is owned/rotated by Python's logging (5MB x3);
+  this task additionally appends catastrophic stderr (import-time / uncaught
+  errors that occur before logging is up) to scan.error.log via cmd redirection.
+
+  IMPORT (PowerShell, elevated):
+    schtasks /Create /TN "Yad2 Scanner" /XML "C:\Users\PC\Desktop\dev\yad2-scanner\task.xml" /RU "<USER>" /RP "<PASSWORD>"
+  Then edit the <UserId> below or pass /RU to match your account.
+-->
+<Task version="1.4" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo>
+    <Description>Yad2 rental scanner — scrape every 3h + 08:30, alert on new matching listings.</Description>
+    <URI>\Yad2 Scanner</URI>
+  </RegistrationInfo>
+  <Triggers>
+    <!-- Every 3 hours: 00,03,06,09,12,15,18,21 -->
+    <CalendarTrigger>
+      <StartBoundary>2026-01-01T00:00:00</StartBoundary>
+      <Enabled>true</Enabled>
+      <ScheduleByDay>
+        <DaysInterval>1</DaysInterval>
+      </ScheduleByDay>
+      <Repetition>
+        <Interval>PT3H</Interval>
+        <Duration>P1D</Duration>
+        <StopAtDurationEnd>false</StopAtDurationEnd>
+      </Repetition>
+    </CalendarTrigger>
+    <!-- Dedicated 08:30 morning trigger -->
+    <CalendarTrigger>
+      <StartBoundary>2026-01-01T08:30:00</StartBoundary>
+      <Enabled>true</Enabled>
+      <ScheduleByDay>
+        <DaysInterval>1</DaysInterval>
+      </ScheduleByDay>
+    </CalendarTrigger>
+  </Triggers>
+  <Principals>
+    <Principal id="Author">
+      <!-- Replace with your Windows account; or pass /RU on import. -->
+      <UserId>PC</UserId>
+      <LogonType>Password</LogonType>
+      <RunLevel>LeastPrivilege</RunLevel>
+    </Principal>
+  </Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <AllowHardTerminate>true</AllowHardTerminate>
+    <StartWhenAvailable>true</StartWhenAvailable>
+    <RunOnlyIfNetworkAvailable>true</RunOnlyIfNetworkAvailable>
+    <AllowStartOnDemand>true</AllowStartOnDemand>
+    <Enabled>true</Enabled>
+    <Hidden>false</Hidden>
+    <WakeToRun>true</WakeToRun>
+    <ExecutionTimeLimit>PT1H</ExecutionTimeLimit>
+    <Priority>7</Priority>
+    <RestartOnFailure>
+      <Interval>PT10M</Interval>
+      <Count>3</Count>
+    </RestartOnFailure>
+    <IdleSettings>
+      <StopOnIdleEnd>false</StopOnIdleEnd>
+      <RestartOnIdle>false</RestartOnIdle>
+    </IdleSettings>
+  </Settings>
+  <Actions Context="Author">
+    <Exec>
+      <Command>cmd.exe</Command>
+      <Arguments>/c ""C:\Users\PC\Desktop\dev\yad2-scanner\.venv\Scripts\python.exe" "C:\Users\PC\Desktop\dev\yad2-scanner\scan.py" 2>> "C:\Users\PC\Desktop\dev\yad2-scanner\scan.error.log""</Arguments>
+      <WorkingDirectory>C:\Users\PC\Desktop\dev\yad2-scanner</WorkingDirectory>
+    </Exec>
+  </Actions>
+</Task>

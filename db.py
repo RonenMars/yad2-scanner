@@ -1,0 +1,490 @@
+"""
+db.py — Neon PostgreSQL operations + local JSON fallback.
+
+Design (logged decision):
+- `listings`      : the rich table from the spec, holding ONLY listings that
+                    matched the feature filter. notified_at IS NULL therefore
+                    means "matched & not yet notified" — the single source of
+                    truth for notification eligibility. date_found lets the
+                    daily summary count "new matching apartments today".
+- `seen_listings`: every listing_id ever observed (matched or not). This exists
+                    purely to satisfy "visit detail pages ONLY for new listings"
+                    — without it, non-matching listings would be re-detailed on
+                    every run.
+- `daily_summaries`: as specified, one row per day.
+- `scan_state`   : key/value (last_run_at, last_run_quiet) used to title the
+                    first post-quiet flush "🌅 סיכום לילה".
+
+If Neon is unreachable we transparently fall back to listings_backup.json and
+mirror the same method surface; the next successful DB run syncs the backup in.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+from datetime import date, datetime
+from pathlib import Path
+
+try:
+    import psycopg2
+    import psycopg2.extras
+except Exception:  # noqa: BLE001 — allow import even if not installed yet
+    psycopg2 = None
+
+log = logging.getLogger("yad2.db")
+
+PROJECT_DIR = Path(__file__).resolve().parent
+BACKUP_PATH = PROJECT_DIR / "listings_backup.json"
+
+DDL = """
+CREATE TABLE IF NOT EXISTS listings (
+  id SERIAL PRIMARY KEY,
+  listing_id TEXT UNIQUE,
+  address TEXT, neighborhood TEXT, city TEXT,
+  price INT, rooms FLOAT, sqm INT, floor TEXT, property_type TEXT,
+  features JSONB,
+  listing_url TEXT, thumbnail_url TEXT,
+  date_found DATE,
+  notified_at TIMESTAMP,
+  last_seen DATE,
+  price_history JSONB
+);
+CREATE TABLE IF NOT EXISTS daily_summaries (
+  id SERIAL PRIMARY KEY,
+  summary_date DATE UNIQUE,
+  new_count INT, avg_price INT, min_price INT, max_price INT,
+  price_trend_vs_7d FLOAT,
+  top_listings JSONB, price_drops JSONB,
+  created_at TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS seen_listings (
+  listing_id TEXT PRIMARY KEY,
+  last_seen DATE
+);
+CREATE TABLE IF NOT EXISTS scan_state (
+  key TEXT PRIMARY KEY,
+  value TEXT
+);
+"""
+
+LISTING_COLS = ["listing_id", "address", "neighborhood", "city", "price",
+                "rooms", "sqm", "floor", "property_type", "features",
+                "listing_url", "thumbnail_url", "date_found", "notified_at",
+                "last_seen", "price_history"]
+
+
+def _today() -> date:
+    # date passed explicitly from scan.py for tz-correctness; this is a fallback.
+    return datetime.now().date()
+
+
+class Store:
+    def __init__(self, database_url: str | None = None):
+        import os
+        self.url = database_url or os.environ.get("DATABASE_URL")
+        self.conn = None
+        self.backup = None  # loaded lazily in fallback mode
+        self._connect()
+
+    # ------------------------------------------------------------------ #
+    # connection / fallback
+    # ------------------------------------------------------------------ #
+    def _connect(self):
+        if not self.url or psycopg2 is None:
+            log.warning("no DATABASE_URL or psycopg2 -> JSON fallback mode")
+            self._enter_fallback()
+            return
+        try:
+            self.conn = psycopg2.connect(self.url, connect_timeout=15)
+            self.conn.autocommit = True
+            with self.conn.cursor() as cur:
+                cur.execute(DDL)
+            log.info("connected to Neon PostgreSQL")
+            self._sync_backup_if_any()
+        except Exception as e:  # noqa: BLE001
+            log.warning("DB connect failed (%s) -> JSON fallback mode", e)
+            self.conn = None
+            self._enter_fallback()
+
+    @property
+    def fallback(self) -> bool:
+        return self.conn is None
+
+    def _enter_fallback(self):
+        if BACKUP_PATH.exists():
+            try:
+                self.backup = json.loads(BACKUP_PATH.read_text(encoding="utf-8"))
+            except Exception:  # noqa: BLE001
+                self.backup = None
+        if not self.backup:
+            self.backup = {"listings": {}, "seen": {}, "daily_summaries": {},
+                           "state": {}}
+
+    def _save_backup(self):
+        BACKUP_PATH.write_text(
+            json.dumps(self.backup, ensure_ascii=False, indent=1, default=str),
+            encoding="utf-8")
+
+    def _sync_backup_if_any(self):
+        """On a successful DB connect, push any locally-buffered backup into the
+        DB, then archive it so we do not double-apply."""
+        if not BACKUP_PATH.exists():
+            return
+        try:
+            data = json.loads(BACKUP_PATH.read_text(encoding="utf-8"))
+        except Exception:  # noqa: BLE001
+            return
+        log.info("syncing local backup into DB (%s listings, %s seen)",
+                 len(data.get("listings", {})), len(data.get("seen", {})))
+        with self.conn.cursor() as cur:
+            for sid, ls in data.get("seen", {}).items():
+                cur.execute(
+                    "INSERT INTO seen_listings(listing_id,last_seen) VALUES(%s,%s) "
+                    "ON CONFLICT (listing_id) DO UPDATE SET last_seen=EXCLUDED.last_seen",
+                    (sid, ls))
+            for lid, row in data.get("listings", {}).items():
+                cur.execute(
+                    "INSERT INTO listings (listing_id,address,neighborhood,city,"
+                    "price,rooms,sqm,floor,property_type,features,listing_url,"
+                    "thumbnail_url,date_found,notified_at,last_seen,price_history) "
+                    "VALUES (%(listing_id)s,%(address)s,%(neighborhood)s,%(city)s,"
+                    "%(price)s,%(rooms)s,%(sqm)s,%(floor)s,%(property_type)s,"
+                    "%(features)s,%(listing_url)s,%(thumbnail_url)s,%(date_found)s,"
+                    "%(notified_at)s,%(last_seen)s,%(price_history)s) "
+                    "ON CONFLICT (listing_id) DO NOTHING",
+                    self._row_for_sql(row))
+        BACKUP_PATH.replace(BACKUP_PATH.with_suffix(".json.synced"))
+        log.info("backup synced and archived")
+
+    @staticmethod
+    def _row_for_sql(row: dict) -> dict:
+        r = dict(row)
+        r["features"] = json.dumps(r.get("features") or [], ensure_ascii=False)
+        r["price_history"] = json.dumps(r.get("price_history") or [],
+                                        ensure_ascii=False)
+        return r
+
+    # ------------------------------------------------------------------ #
+    # reads
+    # ------------------------------------------------------------------ #
+    def known_listing_ids(self) -> set:
+        if self.fallback:
+            return set(self.backup["seen"].keys())
+        with self.conn.cursor() as cur:
+            cur.execute("SELECT listing_id FROM seen_listings")
+            return {r[0] for r in cur.fetchall()}
+
+    def get_unnotified(self) -> list:
+        if self.fallback:
+            return [r for r in self.backup["listings"].values()
+                    if not r.get("notified_at")]
+        with self.conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute("SELECT * FROM listings WHERE notified_at IS NULL "
+                        "ORDER BY price NULLS LAST")
+            return [dict(r) for r in cur.fetchall()]
+
+    def listings_found_on(self, day: date) -> list:
+        if self.fallback:
+            return [r for r in self.backup["listings"].values()
+                    if str(r.get("date_found")) == str(day)]
+        with self.conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute("SELECT * FROM listings WHERE date_found = %s", (day,))
+            return [dict(r) for r in cur.fetchall()]
+
+    def avg_price_between(self, start: date, end: date):
+        """Avg price of listings found in [start, end]. Returns (avg, distinct_days)."""
+        if self.fallback:
+            rows = [r for r in self.backup["listings"].values()
+                    if r.get("price") and start <= _as_date(r.get("date_found")) <= end]
+            if not rows:
+                return None, 0
+            days = {str(r.get("date_found")) for r in rows}
+            return sum(r["price"] for r in rows) / len(rows), len(days)
+        with self.conn.cursor() as cur:
+            cur.execute("SELECT AVG(price), COUNT(DISTINCT date_found) "
+                        "FROM listings WHERE date_found BETWEEN %s AND %s "
+                        "AND price IS NOT NULL", (start, end))
+            avg, days = cur.fetchone()
+            return (float(avg) if avg is not None else None), int(days or 0)
+
+    def recent_price_drops(self, since: date) -> list:
+        """Listings whose price_history shows a decrease, seen since `since`."""
+        rows = (self.backup["listings"].values() if self.fallback
+                else self._all_listings_seen_since(since))
+        drops = []
+        for r in rows:
+            ph = r.get("price_history") or []
+            if isinstance(ph, str):
+                ph = json.loads(ph)
+            if len(ph) >= 2 and ph[-1].get("price") and ph[-2].get("price"):
+                delta = ph[-1]["price"] - ph[-2]["price"]
+                if delta < 0:
+                    d = dict(r)
+                    d["delta"] = delta
+                    drops.append(d)
+        return drops
+
+    def _all_listings_seen_since(self, since: date) -> list:
+        with self.conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute("SELECT * FROM listings WHERE last_seen >= %s", (since,))
+            return [dict(r) for r in cur.fetchall()]
+
+    def summary_exists(self, day: date) -> bool:
+        if self.fallback:
+            return str(day) in self.backup["daily_summaries"]
+        with self.conn.cursor() as cur:
+            cur.execute("SELECT 1 FROM daily_summaries WHERE summary_date=%s", (day,))
+            return cur.fetchone() is not None
+
+    # ------------------------------------------------------------------ #
+    # writes
+    # ------------------------------------------------------------------ #
+    def upsert_listings(self, listings: list, matched_ids: set, today: date):
+        """Record every seen listing; insert NEW matched ones into `listings`
+        (notified_at NULL); update last_seen / price_history for ones already in
+        `listings`."""
+        for x in listings:
+            lid = x["listing_id"]
+            self._upsert_seen(lid, today)
+            if self._listing_exists(lid):
+                self._update_existing(x, today)
+            elif lid in matched_ids:
+                self._insert_matched(x, today)
+        if self.fallback:
+            self._save_backup()
+
+    def _listing_exists(self, lid: str) -> bool:
+        if self.fallback:
+            return lid in self.backup["listings"]
+        with self.conn.cursor() as cur:
+            cur.execute("SELECT 1 FROM listings WHERE listing_id=%s", (lid,))
+            return cur.fetchone() is not None
+
+    def _upsert_seen(self, lid: str, today: date):
+        if self.fallback:
+            self.backup["seen"][lid] = str(today)
+            return
+        with self.conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO seen_listings(listing_id,last_seen) VALUES(%s,%s) "
+                "ON CONFLICT (listing_id) DO UPDATE SET last_seen=EXCLUDED.last_seen",
+                (lid, today))
+
+    def _insert_matched(self, x: dict, today: date):
+        row = {
+            "listing_id": x["listing_id"], "address": x.get("address"),
+            "neighborhood": x.get("neighborhood"), "city": x.get("city"),
+            "price": x.get("price"), "rooms": x.get("rooms"),
+            "sqm": x.get("sqm"), "floor": x.get("floor"),
+            "property_type": x.get("property_type"),
+            "features": x.get("features") or [],
+            "listing_url": x.get("listing_url"),
+            "thumbnail_url": x.get("thumbnail_url"),
+            "date_found": str(today), "notified_at": None,
+            "last_seen": str(today),
+            "price_history": [{"date": str(today), "price": x.get("price")}],
+        }
+        if self.fallback:
+            self.backup["listings"][x["listing_id"]] = row
+            return
+        with self.conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO listings (listing_id,address,neighborhood,city,price,"
+                "rooms,sqm,floor,property_type,features,listing_url,thumbnail_url,"
+                "date_found,notified_at,last_seen,price_history) VALUES "
+                "(%(listing_id)s,%(address)s,%(neighborhood)s,%(city)s,%(price)s,"
+                "%(rooms)s,%(sqm)s,%(floor)s,%(property_type)s,%(features)s,"
+                "%(listing_url)s,%(thumbnail_url)s,%(date_found)s,%(notified_at)s,"
+                "%(last_seen)s,%(price_history)s) ON CONFLICT (listing_id) DO NOTHING",
+                self._row_for_sql(row))
+
+    def _update_existing(self, x: dict, today: date):
+        lid = x["listing_id"]
+        new_price = x.get("price")
+        if self.fallback:
+            row = self.backup["listings"].get(lid)
+            if not row:
+                return
+            row["last_seen"] = str(today)
+            if new_price and new_price != row.get("price"):
+                ph = row.get("price_history") or []
+                ph.append({"date": str(today), "price": new_price})
+                row["price_history"] = ph
+                row["price"] = new_price
+            return
+        with self.conn.cursor() as cur:
+            cur.execute("SELECT price, price_history FROM listings WHERE listing_id=%s",
+                        (lid,))
+            cur_row = cur.fetchone()
+            old_price = cur_row[0] if cur_row else None
+            if new_price and new_price != old_price:
+                ph = cur_row[1] or []
+                ph.append({"date": str(today), "price": new_price})
+                cur.execute(
+                    "UPDATE listings SET last_seen=%s, price=%s, price_history=%s "
+                    "WHERE listing_id=%s",
+                    (today, new_price, json.dumps(ph, ensure_ascii=False), lid))
+            else:
+                cur.execute("UPDATE listings SET last_seen=%s WHERE listing_id=%s",
+                            (today, lid))
+
+    def mark_notified(self, listing_ids: list, ts: datetime):
+        if not listing_ids:
+            return
+        if self.fallback:
+            for lid in listing_ids:
+                if lid in self.backup["listings"]:
+                    self.backup["listings"][lid]["notified_at"] = ts.isoformat()
+            self._save_backup()
+            return
+        with self.conn.cursor() as cur:
+            cur.execute("UPDATE listings SET notified_at=%s WHERE listing_id = ANY(%s)",
+                        (ts, list(listing_ids)))
+
+    def insert_summary(self, row: dict):
+        if self.fallback:
+            self.backup["daily_summaries"][str(row["summary_date"])] = row
+            self._save_backup()
+            return
+        with self.conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO daily_summaries (summary_date,new_count,avg_price,"
+                "min_price,max_price,price_trend_vs_7d,top_listings,price_drops,"
+                "created_at) VALUES (%(summary_date)s,%(new_count)s,%(avg_price)s,"
+                "%(min_price)s,%(max_price)s,%(price_trend_vs_7d)s,%(top_listings)s,"
+                "%(price_drops)s,%(created_at)s) ON CONFLICT (summary_date) DO NOTHING",
+                {**row,
+                 "top_listings": json.dumps(row.get("top_listings") or [], ensure_ascii=False),
+                 "price_drops": json.dumps(row.get("price_drops") or [], ensure_ascii=False)})
+
+    # ------------------------------------------------------------------ #
+    # scan_state (quiet-hours catch-up)
+    # ------------------------------------------------------------------ #
+    def _get_state(self, key: str):
+        if self.fallback:
+            return self.backup["state"].get(key)
+        with self.conn.cursor() as cur:
+            cur.execute("SELECT value FROM scan_state WHERE key=%s", (key,))
+            r = cur.fetchone()
+            return r[0] if r else None
+
+    def _set_state(self, key: str, value: str):
+        if self.fallback:
+            self.backup["state"][key] = value
+            self._save_backup()
+            return
+        with self.conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO scan_state(key,value) VALUES(%s,%s) "
+                "ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value", (key, value))
+
+    def is_first_run_after_quiet(self, now: datetime) -> bool:
+        """True when the previous recorded run was during quiet hours and this
+        one is not — i.e. the first flush after the overnight accumulation."""
+        prev_quiet = self._get_state("last_run_quiet")
+        return prev_quiet == "1"
+
+    def record_run(self, status: str, now: datetime, quiet: bool):
+        self._set_state("last_run_at", now.isoformat())
+        self._set_state("last_run_quiet", "1" if quiet else "0")
+        self._set_state("last_run_status", status)
+
+    def close(self):
+        if self.conn:
+            try:
+                self.conn.close()
+            except Exception:  # noqa: BLE001
+                pass
+
+
+def _as_date(v) -> date:
+    if isinstance(v, date):
+        return v
+    return datetime.fromisoformat(str(v)).date()
+
+
+# --------------------------------------------------------------------------- #
+# MultiStore — Neon AND Sheets as live channels, JSON as fallback
+# --------------------------------------------------------------------------- #
+class MultiStore:
+    """Fan-out storage. WRITES go to every live backend (Neon and/or Sheets) so
+    they stay in sync; READS come from the best available one (Neon's SQL first,
+    else Sheets). The local JSON file remains the ultimate fallback — it lives
+    inside the base Store, which is Neon-when-reachable and JSON otherwise."""
+
+    def __init__(self, database_url: str | None = None):
+        self.base = Store(database_url)          # Neon if reachable, else JSON
+        self.sheets = None
+        try:
+            import sheets_store  # lazy: keeps db importable without google libs
+            self.sheets = sheets_store.SheetsStore.maybe_create()
+        except Exception as e:  # noqa: BLE001
+            log.warning("Sheets backend init failed: %s", e)
+
+        # reader: Neon (real SQL) > Sheets > JSON base
+        if not self.base.fallback:
+            self.reader, self._reader_name = self.base, "neon"
+        elif self.sheets is not None:
+            self.reader, self._reader_name = self.sheets, "sheets"
+        else:
+            self.reader, self._reader_name = self.base, "json"
+
+        self.writers = [self.base] + ([self.sheets] if self.sheets else [])
+        base_name = "neon" if not self.base.fallback else "json"
+        names = [base_name] + (["sheets"] if self.sheets else [])
+        log.info("storage: reader=%s writers=%s", self._reader_name, "+".join(names))
+
+    # ---- reads -> single reader ----
+    def known_listing_ids(self):
+        return self.reader.known_listing_ids()
+
+    def get_unnotified(self):
+        return self.reader.get_unnotified()
+
+    def listings_found_on(self, day):
+        return self.reader.listings_found_on(day)
+
+    def avg_price_between(self, start, end):
+        return self.reader.avg_price_between(start, end)
+
+    def recent_price_drops(self, since):
+        return self.reader.recent_price_drops(since)
+
+    def summary_exists(self, day):
+        return self.reader.summary_exists(day)
+
+    def is_first_run_after_quiet(self, now):
+        return self.reader.is_first_run_after_quiet(now)
+
+    # ---- writes -> all live backends (best effort) ----
+    def _fan(self, method: str, *args):
+        for w in self.writers:
+            try:
+                getattr(w, method)(*args)
+            except Exception as e:  # noqa: BLE001 — one backend failing is non-fatal
+                log.warning("%s on %s failed: %s", method, type(w).__name__, e)
+
+    def upsert_listings(self, listings, matched_ids, today):
+        self._fan("upsert_listings", listings, matched_ids, today)
+
+    def mark_notified(self, listing_ids, ts):
+        self._fan("mark_notified", listing_ids, ts)
+
+    def insert_summary(self, row):
+        self._fan("insert_summary", row)
+
+    def record_run(self, status, now, quiet):
+        self._fan("record_run", status, now, quiet)
+
+    def close(self):
+        for w in self.writers:
+            try:
+                w.close()
+            except Exception:  # noqa: BLE001
+                pass
+
+
+def get_store(database_url: str | None = None) -> MultiStore:
+    """Build the project's storage: Neon + Sheets (both written), JSON fallback."""
+    return MultiStore(database_url)

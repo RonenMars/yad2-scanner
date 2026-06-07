@@ -1,0 +1,23 @@
+# Yad2 Rental Scanner — pinned dependencies (Windows, native Python 3.13)
+# NOTE: exact versions reconciled against `pip freeze` after install.
+
+# --- Scraping (use patchright, NOT playwright-stealth) ---
+patchright==1.52.5
+
+# --- Database ---
+psycopg2-binary==2.9.10
+
+# --- Config / HTTP ---
+python-dotenv==1.0.1
+httpx==0.28.1
+
+# --- Images (thumbnail handling for email CID embedding) ---
+Pillow==11.0.0
+
+# --- Timezone data (REQUIRED on Windows — no system zoneinfo) ---
+tzdata==2024.2
+
+# --- Gmail API (OAuth2) ---
+google-auth==2.36.0
+google-auth-oauthlib==1.2.1
+google-api-python-client==2.151.0

@@ -1,0 +1,361 @@
+"""
+scan.py — CLI entry, orchestration, and time/quiet-hour gating.
+
+CLI flag precedence (highest first; apply ONE, ignore the rest):
+  --dry-run : scrape + print only; no DB writes, no notifications.
+  --human   : human-style sequential walk (into each listing -> back -> next ->
+              next page) via scraper_human.py; print only, no DB. Honors
+              YAD2_MAX_PAGES / YAD2_MAX_PER_PAGE caps.
+  --summary : send today's summary only; no scraping, no listing alerts.
+  --morning : force-flush all notified_at IS NULL listings as ONE batch now,
+              ignoring quiet hours; no daily summary.
+  --now     : full run; ignore quiet hours and all time gates.
+  (none)    : full run; honor quiet hours and time gates.
+
+Quiet hours: 22:00–08:30 Asia/Jerusalem. During quiet hours we scrape + save
+but suppress ALL notifications (including block alerts). The first non-quiet
+run then flushes everything accumulated via the notified_at IS NULL rule.
+"""
+
+from __future__ import annotations
+
+import argparse
+import logging
+import logging.handlers
+import os
+import sys
+from datetime import datetime
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from dotenv import load_dotenv
+
+from scraper import run_scrape, DEFAULT_SEARCH_URL
+import filters
+
+TZ = ZoneInfo("Asia/Jerusalem")
+PROJECT_DIR = Path(__file__).resolve().parent
+LOG_PATH = PROJECT_DIR / "scan.log"
+
+log = logging.getLogger("yad2")
+
+
+# --------------------------------------------------------------------------- #
+# Logging
+# --------------------------------------------------------------------------- #
+def setup_logging() -> None:
+    log.setLevel(logging.INFO)
+    fmt = logging.Formatter(
+        "%(asctime)s %(levelname)-7s %(name)s: %(message)s",
+        datefmt="%Y-%m-%d %H:%M:%S",
+    )
+    # Rotating file handler (5 MB, per spec).
+    fh = logging.handlers.RotatingFileHandler(
+        LOG_PATH, maxBytes=5 * 1024 * 1024, backupCount=3, encoding="utf-8")
+    fh.setFormatter(fmt)
+    # Console handler (UTF-8 so Hebrew survives).
+    sh = logging.StreamHandler(sys.stdout)
+    sh.setFormatter(fmt)
+    try:
+        sys.stdout.reconfigure(encoding="utf-8")
+    except Exception:  # noqa: BLE001
+        pass
+    root = logging.getLogger("yad2")
+    root.handlers.clear()
+    root.addHandler(fh)
+    root.addHandler(sh)
+    root.propagate = False
+    # share handlers with the scraper logger
+    sc = logging.getLogger("yad2.scraper")
+    sc.handlers.clear()
+    sc.setLevel(logging.INFO)
+    sc.addHandler(fh)
+    sc.addHandler(sh)
+    sc.propagate = False
+
+
+# --------------------------------------------------------------------------- #
+# Time / quiet hours
+# --------------------------------------------------------------------------- #
+def now_il() -> datetime:
+    return datetime.now(TZ)
+
+
+def is_quiet(now: datetime | None = None) -> bool:
+    now = now or now_il()
+    return now.hour >= 22 or now.hour < 8 or (now.hour == 8 and now.minute < 30)
+
+
+def is_summary_time(now: datetime | None = None) -> bool:
+    now = now or now_il()
+    return now.hour >= 21
+
+
+# --------------------------------------------------------------------------- #
+# CLI
+# --------------------------------------------------------------------------- #
+def parse_args(argv=None) -> argparse.Namespace:
+    ap = argparse.ArgumentParser(description="Yad2 rental scanner")
+    ap.add_argument("--auth", action="store_true",
+                    help="run Google OAuth consent only (writes token.json); "
+                         "no scrape, no DB, no alerts")
+    ap.add_argument("--dry-run", action="store_true",
+                    help="scrape + print only; no DB writes, no notifications")
+    ap.add_argument("--human", action="store_true",
+                    help="human-style sequential walk (print only, no DB); "
+                         "respects YAD2_MAX_PAGES / YAD2_MAX_PER_PAGE")
+    ap.add_argument("--summary", action="store_true",
+                    help="send today's summary only")
+    ap.add_argument("--morning", action="store_true",
+                    help="force-flush all unnotified listings now (ignore quiet hours)")
+    ap.add_argument("--now", action="store_true",
+                    help="full run; ignore quiet hours and time gates")
+    return ap.parse_args(argv)
+
+
+def resolve_mode(args: argparse.Namespace) -> str:
+    if args.auth:
+        return "auth"
+    if args.dry_run:
+        return "dry-run"
+    if args.human:
+        return "human"
+    if args.summary:
+        return "summary"
+    if args.morning:
+        return "morning"
+    if args.now:
+        return "now"
+    return "normal"
+
+
+def search_url() -> str:
+    return os.environ.get("YAD2_SEARCH_URL", DEFAULT_SEARCH_URL)
+
+
+# --------------------------------------------------------------------------- #
+# --dry-run (scrape + print only)
+# --------------------------------------------------------------------------- #
+def run_dry_run() -> int:
+    DETAIL_SAMPLE = 12  # cap stage-2 fetches so the dry-run stays light
+    log.info("=== DRY RUN (no DB writes, no notifications) ===")
+    log.info("search url: %s", search_url())
+    # known_ids empty -> treat every listing as new so we exercise stage 2.
+    result = run_scrape(known_ids=set(), search_url=search_url(),
+                        detail_limit=DETAIL_SAMPLE)
+
+    print("\n" + "=" * 78)
+    print(f"STATUS        : {result.status}")
+    print(f"BROWSER       : {result.channel}")
+    print(f"TOTAL REPORTED: {result.total_reported}")
+    print(f"PAGES SCRAPED : {result.pages_scraped}")
+    print(f"LISTINGS (S1) : {len(result.listings)}")
+    print(f"DETAILS (S2)  : {result.details_scraped} "
+          f"(sampled up to {DETAIL_SAMPLE})")
+    if result.status != "ok":
+        print(f"ERROR         : {result.error}")
+        print("=" * 78)
+        return 1
+
+    # Stage 1 sample
+    print("\n--- STAGE 1: list-level fields (first 10) ---")
+    for x in result.listings[:10]:
+        print(f"  [{x['listing_id']}] ₪{x['price']} | "
+              f"{x['rooms']} חד' | {x['sqm']} מ\"ר | קומה {x['floor']} | "
+              f"{x['property_type']} | {x['neighborhood']} / {x['city']}")
+        print(f"      {x['address']}  ->  {x['listing_url']}")
+
+    # Stage 2 features + filter outcome
+    detailed = [x for x in result.listings if x.get("_detail_scraped")]
+    print(f"\n--- STAGE 2: detail features ({len(detailed)} scraped) ---")
+    for x in detailed:
+        miss = filters.missing_features(x["features"])
+        verdict = "✅ MATCH" if not miss else f"❌ missing: {', '.join(miss)}"
+        print(f"  [{x['listing_id']}] {verdict}")
+        print(f"      features: {', '.join(x['features']) or '(none)'}")
+
+    passed = filters.filter_listings(detailed)
+    req = ", ".join(filters.REQUIRED_FEATURES) or "(none — URL pre-filtered)"
+    print("\n" + "-" * 78)
+    print(f"FILTER RESULT : {len(passed)} / {len(detailed)} detailed listings "
+          f"match {req}")
+    if not passed and filters.REQUIRED_FEATURES:
+        print("NOTE: 0 matches is EXPECTED here — Yad2 has no structured "
+              "'אמבטיה' (bathtub) field, so a listing only matches when the "
+              "owner's description mentions a bath. Edit REQUIRED_FEATURES in "
+              "filters.py to relax this.")
+    print("=" * 78)
+    return 0
+
+
+# --------------------------------------------------------------------------- #
+# --human (sequential human walk; scrape + print only)
+# --------------------------------------------------------------------------- #
+def _env_int(name: str) -> int | None:
+    v = os.environ.get(name)
+    try:
+        return int(v) if v else None
+    except ValueError:
+        return None
+
+
+def run_auth() -> int:
+    """--auth: trigger the Google OAuth consent (or token refresh) only.
+    Opens a browser on this machine and writes token.json. No scrape/DB/alerts."""
+    import gauth
+    log.info("=== GOOGLE AUTH (consent / refresh only) ===")
+    creds_path = os.environ.get("GMAIL_CREDENTIALS_JSON")
+    if not creds_path or not os.path.exists(creds_path):
+        print("✗ credentials.json not found at GMAIL_CREDENTIALS_JSON=%s" % creds_path)
+        print("  Download a Desktop-app OAuth client from Google Cloud Console "
+              "and save it there, then re-run.")
+        return 1
+    creds = gauth.get_credentials()
+    if not creds:
+        print("✗ Google auth failed — check the APIs are enabled and you are a "
+              "test user on the OAuth consent screen.")
+        return 1
+    print("✓ Google auth OK — token.json written.")
+    print("  scopes:", " ".join(getattr(creds, "scopes", []) or []))
+    return 0
+
+
+def run_human() -> int:
+    from scraper_human import run_scrape_human  # lazy: only when used
+
+    max_pages = _env_int("YAD2_MAX_PAGES")
+    max_per_page = _env_int("YAD2_MAX_PER_PAGE")
+    log.info("=== HUMAN WALK (no DB writes, no notifications) "
+             "max_pages=%s max_per_page=%s ===", max_pages, max_per_page)
+    log.info("search url: %s", search_url())
+
+    result = run_scrape_human(known_ids=set(), search_url=search_url(),
+                              max_pages=max_pages, max_per_page=max_per_page)
+
+    print("\n" + "=" * 78)
+    print(f"STATUS        : {result.status}")
+    print(f"BROWSER       : {result.channel}")
+    print(f"TOTAL REPORTED: {result.total_reported}")
+    print(f"PAGES WALKED  : {result.pages_scraped}")
+    print(f"LISTINGS      : {len(result.listings)}")
+    print(f"SCANNED       : {result.details_scraped}")
+    if result.status not in ("ok", "blocked"):
+        print(f"ERROR         : {result.error}")
+        print("=" * 78)
+        return 1
+
+    detailed = [x for x in result.listings if x.get("_detail_scraped")]
+    print(f"\n--- scanned listings ({len(detailed)}) ---")
+    for x in detailed:
+        miss = filters.missing_features(x["features"])
+        verdict = "✅ MATCH" if not miss else f"❌ missing: {', '.join(miss)}"
+        print(f"  [{x['listing_id']}] ₪{x.get('price')} | {verdict}")
+        print(f"      features: {', '.join(x['features']) or '(none)'}")
+
+    passed = filters.filter_listings(detailed)
+    req = ", ".join(filters.REQUIRED_FEATURES) or "(none — URL pre-filtered)"
+    print("\n" + "-" * 78)
+    print(f"FILTER RESULT : {len(passed)} / {len(detailed)} match {req}")
+    print("=" * 78)
+    return 0
+
+
+# --------------------------------------------------------------------------- #
+# Full run / morning / summary  (DB + notifications)
+# --------------------------------------------------------------------------- #
+def run_full(mode: str) -> int:
+    """mode in {'normal','now','morning','summary'}."""
+    # Lazy imports so --dry-run does not require DB/notifier/summarizer wiring.
+    import db as dbm
+    import notifier as notif
+    import summarizer as summ
+
+    now = now_il()
+    today = now.date()
+    quiet = is_quiet(now)
+    if mode in ("now", "morning"):
+        quiet = False  # these modes ignore quiet hours
+
+    log.info("=== RUN mode=%s quiet=%s time=%s ===",
+             mode, quiet, now.strftime("%Y-%m-%d %H:%M %Z"))
+
+    store = dbm.get_store()  # Neon + Sheets (both written), JSON fallback
+
+    # --summary: send today's summary only; no scraping, no listing alerts.
+    if mode == "summary":
+        summ.send_summary(store, notif, now, force=True)
+        store.record_run("summary", now, quiet)
+        store.close()
+        return 0
+
+    # ---- scrape (all modes except summary) ----
+    known = store.known_listing_ids()
+    result = run_scrape(known_ids=known, search_url=search_url())
+
+    if result.status == "blocked":
+        log.warning("run blocked by Yad2")
+        if not quiet:
+            notif.send_block_alert()
+        store.record_run("blocked", now, quiet)
+        store.close()
+        return 0
+    if result.status == "error":
+        log.error("scrape error: %s", result.error)
+        store.record_run("error", now, quiet)
+        store.close()
+        return 1
+
+    # ---- filter + persist ----
+    matched = filters.filter_listings(result.listings)
+    log.info("scraped=%s detailed=%s matched=%s",
+             len(result.listings), result.details_scraped, len(matched))
+    # Upsert ALL seen listings (last_seen / price_history); only matched ones
+    # are eligible for notification (inserted with notified_at NULL).
+    store.upsert_listings(result.listings,
+                          matched_ids={m["listing_id"] for m in matched},
+                          today=today)
+
+    # ---- quiet hours: save only, suppress notifications ----
+    if quiet:
+        log.info("quiet hours — saved, suppressed")
+        store.record_run("ok-quiet", now, quiet)
+        store.close()
+        return 0
+
+    # ---- notify (morning forces a consolidated batch) ----
+    # Read the post-quiet flag BEFORE record_run overwrites it.
+    first_after_quiet = store.is_first_run_after_quiet(now)
+    notif.flush_unnotified(store, now,
+                           morning=(mode == "morning"),
+                           night_summary=first_after_quiet)
+
+    # ---- daily summary at/after 21:00, once per day (not in morning mode) ----
+    if mode != "morning" and is_summary_time(now):
+        summ.send_summary(store, notif, now, force=False)
+
+    store.record_run("ok", now, quiet)
+    store.close()
+    return 0
+
+
+# --------------------------------------------------------------------------- #
+def main(argv=None) -> int:
+    setup_logging()
+    args = parse_args(argv)
+    mode = resolve_mode(args)
+    load_dotenv(PROJECT_DIR / ".env")
+    try:
+        if mode == "auth":
+            return run_auth()
+        if mode == "dry-run":
+            return run_dry_run()
+        if mode == "human":
+            return run_human()
+        return run_full(mode)
+    except Exception:  # noqa: BLE001 — graceful exit, never crash unhandled
+        log.exception("fatal error in main")
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

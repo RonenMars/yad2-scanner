@@ -1,0 +1,11 @@
+.env
+token.json
+credentials.json
+.sheet_id
+*.log
+listings_backup.json
+__pycache__/
+.venv/
+venv/
+videos/
+.user-data/
