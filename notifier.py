@@ -154,8 +154,11 @@ def format_listing_tg(x: dict) -> str:
         f"💰 ₪{x.get('price')} לחודש\n"
         f"🛏 {x.get('rooms')} חדרים | 📐 {x.get('sqm')} מ\"ר | "
         f"🏢 קומה {x.get('floor')}\n"
+        f"🛗 {x.get('elevator') or ''}\n"
         f"✅ {feats}\n"
         f"🔗 {x.get('listing_url')}"
+        + (f"\n🗺 {x.get('map_url')}" if x.get('map_url') else "")
+        + (f"\n📞 {x.get('phone')}" if x.get('phone') else "")
     )
 
 
@@ -166,7 +169,7 @@ def format_listing_html(x: dict) -> str:
         f"<td style='padding:8px;border-bottom:1px solid #eee'>"
         f"<b>{x.get('address') or ''}</b>, {x.get('neighborhood') or ''}<br>"
         f"₪{x.get('price')} | {x.get('rooms')} חד' | {x.get('sqm')} מ\"ר | "
-        f"קומה {x.get('floor')}<br>"
+        f"קומה {x.get('floor')} | 🛗 {x.get('elevator') or ''}<br>"
         f"<span style='color:#555'>{feats}</span><br>"
         f"<a href='{x.get('listing_url')}'>{x.get('listing_url')}</a>"
         f"</td></tr>"
@@ -182,11 +185,13 @@ def _single_html(x: dict) -> str:
         f"<p>📍 <b>{x.get('address') or ''}</b>, {x.get('neighborhood') or ''}</p>"
         f"<p>💰 ₪{x.get('price')} לחודש</p>"
         f"<p>🛏 {x.get('rooms')} חדרים | 📐 {x.get('sqm')} מ\"ר | "
-        f"🏢 קומה {x.get('floor')}</p>"
+        f"🏢 קומה {x.get('floor')} | 🛗 {x.get('elevator') or ''}</p>"
         f"<p>✅ {', '.join(_features(x))}</p>"
         f"{img}"
         f"<p>🔗 <a href='{x.get('listing_url')}'>{x.get('listing_url')}</a></p>"
-        "</div>"
+        + (f"<p>🗺 <a href='{x.get('map_url')}'>מפה</a></p>" if x.get('map_url') else "")
+        + (f"<p>📞 {x.get('phone')}</p>" if x.get('phone') else "")
+        + "</div>"
     )
 
 
@@ -237,6 +242,7 @@ def flush_unnotified(store, now: datetime, morning: bool = False,
         for x in eligible:
             lines.append(
                 f"• ₪{x.get('price')} | {x.get('rooms')} חד' | "
+                f"קומה {x.get('floor')} 🛗 {x.get('elevator') or ''} | "
                 f"{x.get('neighborhood') or x.get('city') or ''} — "
                 f"{x.get('listing_url')}")
         tg_send_message("\n".join(lines), disable_preview=True)

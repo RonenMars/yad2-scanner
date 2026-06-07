@@ -49,6 +49,8 @@ from dataclasses import dataclass, field
 
 from patchright.sync_api import sync_playwright, TimeoutError as PWTimeout
 
+import filters
+
 log = logging.getLogger("yad2.scraper")
 
 PROJECT_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -222,9 +224,35 @@ def _find_ffmpeg() -> str | None:
     return None
 
 
+def _video_duration(ffmpeg: str, path: str) -> float | None:
+    """Clip length in seconds via ffprobe (sits next to ffmpeg). Derive the
+    ffprobe path from ffmpeg's filename, case-insensitively (the winget shim is
+    'ffmpeg.EXE')."""
+    d, base = os.path.split(ffmpeg)
+    ffprobe = os.path.join(d, re.sub(r"ffmpeg", "ffprobe", base, flags=re.IGNORECASE))
+    try:
+        out = subprocess.run(
+            [ffprobe, "-v", "error", "-show_entries", "format=duration",
+             "-of", "default=nw=1:nk=1", path],
+            capture_output=True, text=True, timeout=30)
+        return float(out.stdout.strip())
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _fmt_dur(secs: float | None) -> str:
+    if not secs:
+        return "0s"
+    s = int(round(secs))
+    m, s = divmod(s, 60)
+    return f"{m}m{s:02d}s" if m else f"{s}s"
+
+
 def _convert_videos_to_mp4(video_dir: str, delete_webm: bool = True) -> None:
-    """Convert every .webm Playwright wrote into a more common .mp4 (H.264).
-    No-op (leaves .webm) if ffmpeg is unavailable."""
+    """Convert every .webm Playwright wrote into a more common .mp4 (H.264), named
+    <date-time>_<index>_<length> (e.g. 20260607-231805_01_2m14s.mp4) so each
+    session is preserved with its date/time/length in the filename. No-op (leaves
+    .webm) if ffmpeg is unavailable."""
     ffmpeg = _find_ffmpeg()
     webms = sorted(glob.glob(os.path.join(video_dir, "*.webm")))
     if not webms:
@@ -233,20 +261,28 @@ def _convert_videos_to_mp4(video_dir: str, delete_webm: bool = True) -> None:
         log.warning("ffmpeg not found — leaving %s .webm file(s) unconverted in %s",
                     len(webms), video_dir)
         return
-    for w in webms:
-        mp4 = w[:-5] + ".mp4"
+    stamp = os.path.basename(video_dir.rstrip("/\\")).replace("run-", "") or "session"
+    for i, w in enumerate(webms, start=1):
+        tmp = os.path.join(video_dir, f".tmp_{i:02d}.mp4")
         try:
             subprocess.run(
                 [ffmpeg, "-y", "-i", w,
                  "-c:v", "libx264", "-preset", "fast",
-                 "-pix_fmt", "yuv420p", "-movflags", "+faststart", mp4],
+                 "-pix_fmt", "yuv420p", "-movflags", "+faststart", tmp],
                 check=True, capture_output=True)
-            log.info("converted %s -> %s",
-                     os.path.basename(w), os.path.basename(mp4))
+            dur = _fmt_dur(_video_duration(ffmpeg, tmp))
+            final = os.path.join(video_dir, f"{stamp}_{i:02d}_{dur}.mp4")
+            os.replace(tmp, final)
+            log.info("saved video %s", os.path.basename(final))
             if delete_webm:
                 os.remove(w)
         except Exception as e:  # noqa: BLE001 — never fail the run over a video
             log.warning("ffmpeg convert failed for %s: %s", os.path.basename(w), e)
+            try:
+                if os.path.exists(tmp):
+                    os.remove(tmp)
+            except Exception:  # noqa: BLE001
+                pass
 
 
 def _dismiss_cookies(page):
@@ -665,9 +701,61 @@ def _scrape_detail(ctx, listing: dict) -> bool:
                 m = re.search(r"קומה\s*(\d+)", bd)
                 if m:
                     listing["floor"] = m.group(1)
+
+        # Map link: prefer embedded coordinates, else fall back to the address.
+        lat = lon = None
+        try:
+            mc = re.search(r'"lat"\s*:\s*([\d.]+)\s*,\s*"lon"\s*:\s*([\d.]+)',
+                           page.content())
+            if mc:
+                lat, lon = mc.group(1), mc.group(2)
+        except Exception:  # noqa: BLE001
+            pass
+        listing["map_url"] = filters.build_map_url(
+            lat, lon, listing.get("address"), listing.get("city"))
+
+        # Phone is behind a "show number" button that is bot-protected and tends
+        # to hang, so extraction is OPT-IN (YAD2_FETCH_PHONE=1) and best-effort.
+        listing["phone"] = (_try_phone(page)
+                            if os.environ.get("YAD2_FETCH_PHONE", "").lower()
+                            in ("1", "true", "yes") else None)
         return True
     finally:
         page.close()
+
+
+def _try_phone(page) -> str | None:
+    """Best-effort, hard-timeouted reveal of the listing phone. Returns the number
+    or None (Yad2 bot-protects this, so None is the common, expected result)."""
+    try:
+        btn = None
+        for e in page.query_selector_all("button, [role='button'], a"):
+            try:
+                t = re.sub(r"\s+", " ", (e.inner_text() or "")).strip()
+            except Exception:  # noqa: BLE001
+                continue
+            if "טלפון" in t and ("הצג" in t or "מספר" in t) and len(t) < 30:
+                btn = e
+                break
+        if not btn:
+            return None
+        btn.click(timeout=5000)
+        page.wait_for_timeout(3000)
+        # Only bounded lookups (no page.content() — that hangs when Yad2 throws up
+        # its bot wall after the reveal click).
+        tel = page.query_selector("a[href^='tel:']")
+        if tel:
+            return (tel.get_attribute("href") or "").replace("tel:", "").strip()
+        el = page.query_selector("[data-testid*='phone'], [class*='phone']")
+        if el:
+            t = (el.inner_text() or "").strip()
+            m = re.search(r"0\d{1,2}[- ]?\d{3}[- ]?\d{4}", t)
+            if m:
+                return m.group()
+        return None
+    except Exception as e:  # noqa: BLE001 — never let the phone hang/break a scrape
+        log.debug("phone fetch failed: %s", e)
+        return None
 
 
 # --------------------------------------------------------------------------- #
@@ -741,8 +829,10 @@ def run_scrape(known_ids: set | None = None,
         # and the files are flushed, then prune old runs so disk use is bounded.
         if video_dir:
             _convert_videos_to_mp4(video_dir)
-            keep = _to_int(os.environ.get("YAD2_VIDEO_KEEP")) or 50
-            _prune_old_video_runs(os.path.dirname(video_dir), keep)
+            # Preserve every session by default; only prune if YAD2_VIDEO_KEEP set.
+            keep = _to_int(os.environ.get("YAD2_VIDEO_KEEP"))
+            if keep:
+                _prune_old_video_runs(os.path.dirname(video_dir), keep)
 
 
 def _looks_blocked_count(result: ScrapeResult) -> bool:

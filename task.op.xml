@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-16"?>
+<!--
+  Yad2 Rental Scanner — 1Password-hardened Task Scheduler definition.
+
+  Same triggers/settings as task.xml, but the action launches via `op run`, so
+  secrets are injected from 1Password at runtime (no plaintext .env on disk).
+  Requires:
+    - OP_SERVICE_ACCOUNT_TOKEN set as a USER env var (setx ... — see README),
+    - .env.op present (op:// references + non-secret config),
+    - the 1Password vault/item/field names matching .env.op.
+
+  SWITCH to this version (elevated PowerShell):
+    schtasks /Delete /TN "Yad2 Scanner" /F
+    schtasks /Create /TN "Yad2 Scanner" /XML "C:\Users\PC\Desktop\dev\yad2-scanner\task.op.xml" /RU PC /RP "*"
+-->
+<Task version="1.4" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo>
+    <Description>Yad2 rental scanner — scrape every 3h + 08:30 (secrets via 1Password op run).</Description>
+    <URI>\Yad2 Scanner</URI>
+  </RegistrationInfo>
+  <Triggers>
+    <CalendarTrigger>
+      <StartBoundary>2026-01-01T00:00:00</StartBoundary>
+      <Enabled>true</Enabled>
+      <ScheduleByDay>
+        <DaysInterval>1</DaysInterval>
+      </ScheduleByDay>
+      <Repetition>
+        <Interval>PT3H</Interval>
+        <Duration>P1D</Duration>
+        <StopAtDurationEnd>false</StopAtDurationEnd>
+      </Repetition>
+    </CalendarTrigger>
+    <CalendarTrigger>
+      <StartBoundary>2026-01-01T08:30:00</StartBoundary>
+      <Enabled>true</Enabled>
+      <ScheduleByDay>
+        <DaysInterval>1</DaysInterval>
+      </ScheduleByDay>
+    </CalendarTrigger>
+  </Triggers>
+  <Principals>
+    <Principal id="Author">
+      <UserId>PC</UserId>
+      <LogonType>Password</LogonType>
+      <RunLevel>LeastPrivilege</RunLevel>
+    </Principal>
+  </Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <AllowHardTerminate>true</AllowHardTerminate>
+    <StartWhenAvailable>true</StartWhenAvailable>
+    <RunOnlyIfNetworkAvailable>true</RunOnlyIfNetworkAvailable>
+    <AllowStartOnDemand>true</AllowStartOnDemand>
+    <Enabled>true</Enabled>
+    <Hidden>false</Hidden>
+    <WakeToRun>true</WakeToRun>
+    <ExecutionTimeLimit>PT1H</ExecutionTimeLimit>
+    <Priority>7</Priority>
+    <RestartOnFailure>
+      <Interval>PT10M</Interval>
+      <Count>3</Count>
+    </RestartOnFailure>
+    <IdleSettings>
+      <StopOnIdleEnd>false</StopOnIdleEnd>
+      <RestartOnIdle>false</RestartOnIdle>
+    </IdleSettings>
+  </Settings>
+  <Actions Context="Author">
+    <Exec>
+      <Command>cmd.exe</Command>
+      <Arguments>/c ""C:\Users\PC\AppData\Local\Microsoft\WinGet\Links\op.exe" run --env-file="C:\Users\PC\Desktop\dev\yad2-scanner\.env.op" -- "C:\Users\PC\Desktop\dev\yad2-scanner\.venv\Scripts\python.exe" "C:\Users\PC\Desktop\dev\yad2-scanner\scan.py" 2>> "C:\Users\PC\Desktop\dev\yad2-scanner\scan.error.log""</Arguments>
+      <WorkingDirectory>C:\Users\PC\Desktop\dev\yad2-scanner</WorkingDirectory>
+    </Exec>
+  </Actions>
+</Task>

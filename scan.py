@@ -307,6 +307,9 @@ def run_full(mode: str) -> int:
 
     # ---- filter + persist ----
     matched = filters.filter_listings(result.listings)
+    # Derive the elevator column (flagged for floors above the 2nd).
+    for x in result.listings:
+        x["elevator"] = filters.elevator_status(x.get("floor"), x.get("features"))
     log.info("scraped=%s detailed=%s matched=%s",
              len(result.listings), result.details_scraped, len(matched))
     # Upsert ALL seen listings (last_seen / price_history); only matched ones

@@ -27,6 +27,7 @@ import os
 from datetime import date, datetime
 from pathlib import Path
 
+import filters
 import gauth
 
 log = logging.getLogger("yad2.sheets")
@@ -40,10 +41,17 @@ SUMMARIES = "daily_summaries"
 STATE = "scan_state"
 TABS = [LISTINGS, SEEN, SUMMARIES, STATE]
 
-LISTING_HEADER = ["listing_id", "address", "neighborhood", "city", "price",
-                  "rooms", "sqm", "floor", "property_type", "features",
-                  "listing_url", "thumbnail_url", "date_found", "notified_at",
-                  "last_seen", "price_history"]
+# Base columns, then the ✅/❌ feature comparison columns (Hebrew labels), then
+# the rest. This makes the listings tab read like a comparison table.
+# Note: the raw `features` JSON and `price_history` are intentionally NOT shown
+# in the Sheet (the ✅/❌ feature columns replace `features`). They still live in
+# Neon. SheetsStore keeps them in memory during a run, just doesn't persist them.
+LISTING_HEADER = (
+    ["listing_id", "address", "neighborhood", "city", "price", "rooms", "sqm",
+     "floor", "property_type"]
+    + filters.FEATURE_LABELS
+    + ["phone", "map_url", "listing_url", "thumbnail_url", "date_found",
+       "notified_at", "last_seen"])
 SEEN_HEADER = ["listing_id", "last_seen"]
 SUMMARY_HEADER = ["summary_date", "new_count", "avg_price", "min_price",
                   "max_price", "price_trend_vs_7d", "top_listings",
@@ -297,6 +305,8 @@ class SheetsStore:
                     "price": x.get("price"), "rooms": x.get("rooms"),
                     "sqm": x.get("sqm"), "floor": x.get("floor"),
                     "property_type": x.get("property_type"),
+                    **filters.feature_flags(x.get("features"), by="label"),
+                    "phone": x.get("phone"), "map_url": x.get("map_url"),
                     "features": x.get("features") or [],
                     "listing_url": x.get("listing_url"),
                     "thumbnail_url": x.get("thumbnail_url"),
