@@ -18,29 +18,28 @@ from dotenv import load_dotenv
 load_dotenv(Path(__file__).resolve().parent / ".env")
 
 
-def main() -> int:
-    if "--yes" not in sys.argv:
-        print("Refusing without --yes (this deletes ALL listings/summaries).")
-        return 1
-
+def reset_all(log=print) -> None:
+    """Wipe Neon tables (drop+recreate), clear the Sheet tabs (rewrite headers),
+    and remove local JSON backups. `log` is a callable for progress messages
+    (defaults to print; pass a logger method when called from scan.py)."""
     # --- Neon: drop + recreate (so new columns like `elevator` apply) ---
     import db
     s = db.Store()
     if s.fallback:
-        print("Neon: not connected (fallback) — skipped.")
+        log("Neon: not connected (fallback) — skipped.")
     else:
         with s.conn.cursor() as cur:
             cur.execute("DROP TABLE IF EXISTS listings, seen_listings, "
                         "daily_summaries, scan_state CASCADE;")
             cur.execute(db.DDL)
-        print("Neon: tables dropped + recreated.")
+        log("Neon: tables dropped + recreated.")
     s.close()
 
     # --- Google Sheets: clear every tab + rewrite headers ---
     import sheets_store as ss
     store = ss.SheetsStore.maybe_create()
     if not store:
-        print("Sheets: not configured — skipped.")
+        log("Sheets: not configured — skipped.")
     else:
         for tab in ss.TABS:
             store.svc.spreadsheets().values().clear(
@@ -49,7 +48,7 @@ def main() -> int:
                 spreadsheetId=store.sid, range=f"{tab}!A1",
                 valueInputOption="RAW",
                 body={"values": [ss.HEADERS[tab]]}).execute()
-        print(f"Sheets: {len(ss.TABS)} tabs cleared + headers rewritten.")
+        log(f"Sheets: {len(ss.TABS)} tabs cleared + headers rewritten.")
 
     # --- local JSON backups ---
     here = Path(__file__).resolve().parent
@@ -57,8 +56,14 @@ def main() -> int:
         p = here / name
         if p.exists():
             p.unlink()
-            print(f"removed {name}")
+            log(f"removed {name}")
 
+
+def main() -> int:
+    if "--yes" not in sys.argv:
+        print("Refusing without --yes (this deletes ALL listings/summaries).")
+        return 1
+    reset_all()
     print("RESET COMPLETE.")
     return 0
 

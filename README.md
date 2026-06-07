@@ -43,6 +43,7 @@ $PY  = "C:\Users\PC\Desktop\dev\yad2-scanner\.venv\Scripts\python.exe"
 $APP = "C:\Users\PC\Desktop\dev\yad2-scanner\scan.py"
 
 & $PY $APP --auth      # Google OAuth consent only -> writes token.json (no scrape/DB/alerts)
+& $PY $APP --reset     # DANGER: wipe ALL data in Neon + Sheets (asks to confirm 3x)
 & $PY $APP --dry-run   # two-stage scrape + print only (no DB, no alerts)
 & $PY $APP --human     # sequential human-walk scrape + print (no DB, no alerts)
 & $PY $APP --now       # FULL run, ignore quiet hours/time gates  (DB + alerts)
@@ -51,8 +52,8 @@ $APP = "C:\Users\PC\Desktop\dev\yad2-scanner\scan.py"
 & $PY $APP             # FULL run, honor quiet hours + gates (what the scheduler runs)
 ```
 
-**Flag precedence** (highest first, one applies): `--auth` → `--dry-run` →
-`--human` → `--summary` → `--morning` → `--now` → none.
+**Flag precedence** (highest first, one applies): `--reset` → `--auth` →
+`--dry-run` → `--human` → `--summary` → `--morning` → `--now` → none.
 
 | Mode | Strategy | DB | Alerts |
 |------|----------|:--:|:------:|
@@ -219,9 +220,9 @@ individual messages. Logs to `scan.log` (rotating 5 MB ×3); import-time stderr 
 
 - **`setup_neon.ps1`** — create/reuse the Neon project via `neonctl` and write
   `DATABASE_URL` into `.env`. Run from your own session: `pwsh -File ./setup_neon.ps1`.
-- **`reset_stores.py`** — ⚠️ wipe everything (drop+recreate Neon tables, clear
-  Sheet tabs + rewrite headers, remove JSON backup) for a clean re-run:
-  `python reset_stores.py --yes`.
+- **Wipe all data** — `scan.py --reset` (interactive: asks to confirm **three
+  times**, each differently, before dropping Neon tables + clearing the Sheet),
+  or the non-interactive `python reset_stores.py --yes` for scripts.
 
 ---
 

@@ -2,6 +2,8 @@
 scan.py — CLI entry, orchestration, and time/quiet-hour gating.
 
 CLI flag precedence (highest first; apply ONE, ignore the rest):
+  --reset   : DANGER — wipe ALL data in Neon + Google Sheets (asks 3x first).
+  --auth    : run Google OAuth consent only; writes token.json.
   --dry-run : scrape + print only; no DB writes, no notifications.
   --human   : human-style sequential walk (into each listing -> back -> next ->
               next page) via scraper_human.py; print only, no DB. Honors
@@ -99,6 +101,9 @@ def parse_args(argv=None) -> argparse.Namespace:
     ap.add_argument("--auth", action="store_true",
                     help="run Google OAuth consent only (writes token.json); "
                          "no scrape, no DB, no alerts")
+    ap.add_argument("--reset", action="store_true",
+                    help="DANGER: wipe ALL data in Neon + Google Sheets "
+                         "(asks for confirmation three times)")
     ap.add_argument("--dry-run", action="store_true",
                     help="scrape + print only; no DB writes, no notifications")
     ap.add_argument("--human", action="store_true",
@@ -114,6 +119,8 @@ def parse_args(argv=None) -> argparse.Namespace:
 
 
 def resolve_mode(args: argparse.Namespace) -> str:
+    if args.reset:
+        return "reset"
     if args.auth:
         return "auth"
     if args.dry_run:
@@ -197,6 +204,43 @@ def _env_int(name: str) -> int | None:
         return int(v) if v else None
     except ValueError:
         return None
+
+
+def run_reset() -> int:
+    """--reset: wipe ALL data in Neon + Google Sheets. Irreversible, so the user
+    must clear THREE escalating confirmations (each asks differently and wants a
+    different exact word). Any mismatch — or no input (non-interactive) — aborts
+    with nothing changed."""
+    checks = [
+        ("⚠️  RESET will PERMANENTLY DELETE every listing, daily summary and scan\n"
+         "    state from BOTH the Neon database AND the Google Sheet. There is no\n"
+         "    undo and no backup. Do you understand?  Type  yes  to continue: ",
+         "yes"),
+        ("🔁  Second check, worded differently: everything you've collected will be\n"
+         "    gone and the next scan starts from an empty slate. This cannot be\n"
+         "    recovered. Are you absolutely sure?  Type  DELETE  (capitals): ",
+         "DELETE"),
+        ("🛑  Final confirmation. On the next keypress the Neon tables are dropped\n"
+         "    and the spreadsheet tabs are cleared. Last chance to back out.\n"
+         "    To wipe everything right now, type the word  RESET : ",
+         "RESET"),
+    ]
+    for i, (prompt, expected) in enumerate(checks, start=1):
+        try:
+            ans = input(f"\n[{i}/3] {prompt}").strip()
+        except EOFError:
+            print("\nNo input (non-interactive) — reset ABORTED, nothing changed.")
+            return 1
+        if ans != expected:
+            print(f"\nExpected '{expected}' — got something else. "
+                  "Reset ABORTED, nothing changed.")
+            return 1
+
+    log.info("=== RESET (confirmed 3x) — wiping Neon + Sheets ===")
+    import reset_stores
+    reset_stores.reset_all(log=lambda m: print("  " + m))
+    print("\n✅ Reset complete — Neon + Google Sheets wiped. Next run starts fresh.")
+    return 0
 
 
 def run_auth() -> int:
@@ -348,6 +392,8 @@ def main(argv=None) -> int:
     mode = resolve_mode(args)
     load_dotenv(PROJECT_DIR / ".env")
     try:
+        if mode == "reset":
+            return run_reset()
         if mode == "auth":
             return run_auth()
         if mode == "dry-run":
