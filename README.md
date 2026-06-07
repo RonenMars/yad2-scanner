@@ -14,6 +14,21 @@ and sends a daily summary at 21:00 (Asia/Jerusalem).
 the URL — see [Filtering](#filtering)).
 **Required feature (default):** מרפסת — configurable in `filters.py`.
 
+> ## ⚠️ Disclaimer
+>
+> This project is provided for **personal and educational use only**. It is not
+> affiliated with, endorsed by, or connected to Yad2 in any way.
+>
+> Automated scraping may violate [Yad2's Terms of Service](https://www.yad2.co.il).
+> **You are solely responsible** for how you use this software, including
+> compliance with Yad2's terms, applicable copyright/database rights, and
+> privacy laws (e.g. Israel's Privacy Protection Law, GDPR). Use a low request
+> rate, do not redistribute or commercialize scraped data, and stop if asked to.
+>
+> The software is provided "as is", without warranty of any kind (see
+> [LICENSE](LICENSE)). The author accepts no liability for any misuse or for
+> consequences arising from its use.
+
 ---
 
 ## Entry points
