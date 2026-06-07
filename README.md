@@ -1,5 +1,10 @@
 # Yad2 Rental Scanner (Windows, native Python)
 
+![Python](https://img.shields.io/badge/python-3.11%2B-blue?logo=python&logoColor=white)
+![Platform](https://img.shields.io/badge/platform-Windows-0078D6?logo=windows&logoColor=white)
+![Playwright](https://img.shields.io/badge/scraping-Playwright-2EAD33?logo=playwright&logoColor=white)
+![Status](https://img.shields.io/badge/status-active-success)
+
 Scrapes a [Yad2](https://www.yad2.co.il) rental search every 3 hours, alerts on
 **new** matching listings via Telegram + Gmail, respects overnight quiet hours,
 and sends a daily summary at 21:00 (Asia/Jerusalem).
