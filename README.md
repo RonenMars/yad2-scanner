@@ -1,5 +1,6 @@
 # Yad2 Rental Scanner (Windows, native Python)
 
+[![CI](https://github.com/RonenMars/yad2-scanner/actions/workflows/ci.yml/badge.svg)](https://github.com/RonenMars/yad2-scanner/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue?logo=python&logoColor=white)
 ![Platform](https://img.shields.io/badge/platform-Windows-0078D6?logo=windows&logoColor=white)
 ![Playwright](https://img.shields.io/badge/scraping-Playwright-2EAD33?logo=playwright&logoColor=white)
