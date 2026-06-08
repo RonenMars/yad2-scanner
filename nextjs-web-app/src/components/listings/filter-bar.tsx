@@ -57,6 +57,7 @@ export function FilterBar({
         className="flex w-full items-center justify-between gap-3 px-4 py-3 text-start"
       >
         <span className="flex items-center gap-2 text-sm font-medium text-zinc-700">
+          סינון
           <span
             className={`inline-block text-zinc-400 transition-transform ${
               open ? "rotate-90" : ""
@@ -64,7 +65,6 @@ export function FilterBar({
           >
             ▶
           </span>
-          סינון
           {activeCount > 0 && (
             <span className="rounded-full bg-zinc-800 px-2 py-0.5 text-xs text-white">
               {activeCount}
