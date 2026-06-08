@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { FEATURE_COLUMNS, type AmenityKey } from "@/lib/features";
 import type { FilterFacets, ListingFilters } from "@/lib/types";
@@ -197,7 +197,13 @@ function NumberInput({
   onCommit: (v: number | undefined) => void;
 }) {
   const [draft, setDraft] = useState(value?.toString() ?? "");
-  useEffect(() => setDraft(value?.toString() ?? ""), [value]);
+  // Re-sync the draft when the committed value changes externally (e.g. clear),
+  // adjusting state during render rather than in an effect (no cascading render).
+  const [lastValue, setLastValue] = useState(value);
+  if (value !== lastValue) {
+    setLastValue(value);
+    setDraft(value?.toString() ?? "");
+  }
 
   const commit = () => {
     const trimmed = draft.trim();
