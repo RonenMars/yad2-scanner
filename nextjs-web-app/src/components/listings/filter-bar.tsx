@@ -60,10 +60,10 @@ export function FilterBar({
           סינון
           <span
             className={`inline-block text-zinc-400 transition-transform ${
-              open ? "rotate-90" : ""
+              open ? "-rotate-90" : ""
             }`}
           >
-            ▶
+            ◀
           </span>
           {activeCount > 0 && (
             <span className="rounded-full bg-zinc-800 px-2 py-0.5 text-xs text-white">
