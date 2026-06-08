@@ -14,11 +14,15 @@ import {
 
 import { db } from "@/db/client";
 import { listings } from "@/db/schema";
+import { listingUserMeta } from "@/db/schema.app";
 import { buildFilterConditions } from "@/db/queries/filters";
 import { featureFlags, hasFeature, MAMAD_SYNONYMS } from "@/lib/features";
+import { toListingStatus } from "@/lib/listing-status";
 import type {
   Listing,
+  ListingComment,
   ListingRecord,
+  ListingUserMetaRecord,
   ListingsPage,
   ListingsQuery,
   PriceSnapshot,
@@ -67,15 +71,41 @@ function safeJson(s: string): unknown {
   }
 }
 
-function toListing(row: ListingRecord): Listing {
-  const features = parseFeatures(row.features);
-  const { features: _f, priceHistory: _p, ...rest } = row;
+/** A joined row: the listing plus its (nullable) web-owned tracking meta. */
+type JoinedRow = {
+  listings: ListingRecord;
+  listing_user_meta: ListingUserMetaRecord | null;
+};
+
+/**
+ * The comment thread for a meta row. Falls back to wrapping the legacy single
+ * `comment` column when the new `comments` array is empty, so rows written
+ * before the migration still surface their note.
+ */
+function hydrateComments(m: ListingUserMetaRecord | null): ListingComment[] {
+  const comments = (m?.comments as ListingComment[] | undefined) ?? [];
+  if (comments.length > 0) return comments;
+  if (m?.comment) {
+    return [{ id: "legacy", body: m.comment, createdAt: m.updatedAt ?? "" }];
+  }
+  return [];
+}
+
+function toListing(row: JoinedRow): Listing {
+  const { listings: l, listing_user_meta: m } = row;
+  const features = parseFeatures(l.features);
+  const { features: _f, priceHistory: _p, ...rest } = l;
   return {
     ...rest,
     features,
-    priceHistory: parsePriceHistory(row.priceHistory),
+    priceHistory: parsePriceHistory(l.priceHistory),
     amenities: featureFlags(features),
     hasMamad: hasFeature(features, MAMAD_SYNONYMS),
+    // Web-owned tracking meta (absent row → defaults).
+    status: toListingStatus(m?.status),
+    comments: hydrateComments(m),
+    followUpAt: m?.followUpAt ?? null,
+    metaUpdatedAt: m?.updatedAt ?? null,
   };
 }
 
@@ -144,6 +174,10 @@ export async function getListings(
   const rows = await db
     .select()
     .from(listings)
+    .leftJoin(
+      listingUserMeta,
+      eq(listings.listingId, listingUserMeta.listingId),
+    )
     .where(where)
     .orderBy(nullsLast, tiebreak)
     .limit(limit + 1);
@@ -152,7 +186,9 @@ export async function getListings(
   const page = hasMore ? rows.slice(0, limit) : rows;
   const last = page.at(-1);
   const nextCursor =
-    hasMore && last ? encodeCursor(sortValueOf(last, field), last.id) : null;
+    hasMore && last
+      ? encodeCursor(sortValueOf(last.listings, field), last.listings.id)
+      : null;
 
   return { items: page.map(toListing), nextCursor };
 }
@@ -164,6 +200,10 @@ export async function getListingByListingId(
   const rows = await db
     .select()
     .from(listings)
+    .leftJoin(
+      listingUserMeta,
+      eq(listings.listingId, listingUserMeta.listingId),
+    )
     .where(eq(listings.listingId, listingId))
     .limit(1);
   return rows[0] ? toListing(rows[0]) : null;
