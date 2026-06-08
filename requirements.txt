@@ -1,4 +1,4 @@
-# Yad2 Rental Scanner — pinned dependencies (Windows, native Python 3.13)
+# Yad2 Rental Scanner — pinned dependencies (Windows / macOS / Linux, Python 3.11+)
 # NOTE: exact versions reconciled against `pip freeze` after install.
 
 # --- Scraping (use patchright, NOT playwright-stealth) ---
@@ -14,7 +14,7 @@ httpx==0.28.1
 # --- Images (thumbnail handling for email CID embedding) ---
 Pillow==11.0.0
 
-# --- Timezone data (REQUIRED on Windows — no system zoneinfo) ---
+# --- Timezone data (REQUIRED on Windows — no system zoneinfo; harmless elsewhere) ---
 tzdata==2024.2
 
 # --- Gmail API (OAuth2) ---

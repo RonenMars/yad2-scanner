@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Yad2 Rental Scanner — macOS launchd agent (the mac equivalent of task.xml).
+
+  Mirrors the Windows schedule: every 3h (00,03,06,09,12,15,18,21) PLUS a
+  dedicated 08:30 run. launchd fires any StartCalendarInterval missed while the
+  Mac slept as soon as it wakes (its built-in catch-up — the rough equivalent of
+  the Windows StartWhenAvailable). Trigger times use the Mac's LOCAL timezone, so
+  set the machine to Asia/Jerusalem to match the app's quiet-hours logic.
+
+  Edit the FOUR absolute paths below to your checkout, then:
+    cp com.yad2.scanner.plist ~/Library/LaunchAgents/
+    launchctl load   ~/Library/LaunchAgents/com.yad2.scanner.plist   # enable
+    launchctl start  com.yad2.scanner                                # smoke-test now
+    launchctl unload ~/Library/LaunchAgents/com.yad2.scanner.plist   # disable
+
+  NOTE: a LaunchAgent runs only while you are logged in. For an always-on headless
+  Mac, enable automatic login, or move this to /Library/LaunchDaemons (runs at
+  boot — then adjust file ownership/permissions accordingly).
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.yad2.scanner</string>
+
+  <key>ProgramArguments</key>
+  <array>
+    <string>/Users/YOU/dev/yad2-scanner/.venv/bin/python</string>
+    <string>/Users/YOU/dev/yad2-scanner/scan.py</string>
+  </array>
+
+  <key>WorkingDirectory</key>
+  <string>/Users/YOU/dev/yad2-scanner</string>
+
+  <!-- scan.log is owned/rotated by Python's logging; capture pre-logging stderr
+       (import-time / uncaught errors) here, mirroring task.xml's redirection. -->
+  <key>StandardErrorPath</key>
+  <string>/Users/YOU/dev/yad2-scanner/scan.error.log</string>
+  <key>StandardOutPath</key>
+  <string>/Users/YOU/dev/yad2-scanner/scan.error.log</string>
+
+  <key>StartCalendarInterval</key>
+  <array>
+    <dict><key>Hour</key><integer>0</integer><key>Minute</key><integer>0</integer></dict>
+    <dict><key>Hour</key><integer>3</integer><key>Minute</key><integer>0</integer></dict>
+    <dict><key>Hour</key><integer>6</integer><key>Minute</key><integer>0</integer></dict>
+    <dict><key>Hour</key><integer>8</integer><key>Minute</key><integer>30</integer></dict>
+    <dict><key>Hour</key><integer>9</integer><key>Minute</key><integer>0</integer></dict>
+    <dict><key>Hour</key><integer>12</integer><key>Minute</key><integer>0</integer></dict>
+    <dict><key>Hour</key><integer>15</integer><key>Minute</key><integer>0</integer></dict>
+    <dict><key>Hour</key><integer>18</integer><key>Minute</key><integer>0</integer></dict>
+    <dict><key>Hour</key><integer>21</integer><key>Minute</key><integer>0</integer></dict>
+  </array>
+</dict>
+</plist>

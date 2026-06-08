@@ -44,6 +44,7 @@ import random
 import re
 import shutil
 import subprocess
+import sys
 import time
 from dataclasses import dataclass, field
 
@@ -74,12 +75,28 @@ BASE = "https://www.yad2.co.il"
 # because in HEADLESS mode real Chrome reports "HeadlessChrome/<v>" — a literal
 # bot tell that PerimeterX/ShieldSquare blocks on. We mirror the installed
 # Chrome MAJOR version (149) so the UA stays consistent with the real TLS/JA3
-# fingerprint of channel="chrome"; just bump this when Chrome updates.
+# fingerprint of channel="chrome"; just bump CHROME_MAJOR when Chrome updates.
 # (In headed mode the genuine UA is already clean, but a matching override is
 #  harmless and keeps both modes identical.)
+# The platform token is matched to the HOST OS — a Windows UA on a Mac/Linux box
+# would itself be an inconsistency anti-bot systems can flag.
+CHROME_MAJOR = 149
+
+
+def _ua_platform() -> str:
+    """The OS token Chrome puts in its User-Agent, matched to the host so the
+    spoofed UA stays consistent with the real browser fingerprint. macOS is
+    frozen at 10_15_7 (Chrome caps it there for privacy)."""
+    if sys.platform.startswith("win"):
+        return "Windows NT 10.0; Win64; x64"
+    if sys.platform == "darwin":
+        return "Macintosh; Intel Mac OS X 10_15_7"
+    return "X11; Linux x86_64"
+
+
 CHROME_UA = (
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-    "(KHTML, like Gecko) Chrome/149.0.0.0 Safari/537.36"
+    f"Mozilla/5.0 ({_ua_platform()}) AppleWebKit/537.36 "
+    f"(KHTML, like Gecko) Chrome/{CHROME_MAJOR}.0.0.0 Safari/537.36"
 )
 
 # Property-type tokens seen on Yad2 (longest first so multi-word types win).
@@ -209,18 +226,26 @@ def _human_delay(a: float, b: float):
 
 
 def _find_ffmpeg() -> str | None:
-    """Locate ffmpeg: PATH first, then the winget install dir (PATH isn't always
-    refreshed in non-interactive / Task Scheduler sessions)."""
+    """Locate ffmpeg: PATH first, then well-known per-OS install dirs (PATH isn't
+    always refreshed in non-interactive / scheduled sessions — Task Scheduler on
+    Windows, cron/launchd on mac/linux)."""
     exe = shutil.which("ffmpeg")
     if exe:
         return exe
-    local = os.environ.get("LOCALAPPDATA", "")
-    if local:
-        hits = glob.glob(os.path.join(
-            local, "Microsoft", "WinGet", "Packages",
-            "Gyan.FFmpeg*", "**", "ffmpeg.exe"), recursive=True)
-        if hits:
-            return hits[0]
+    if sys.platform.startswith("win"):
+        local = os.environ.get("LOCALAPPDATA", "")
+        if local:
+            hits = glob.glob(os.path.join(
+                local, "Microsoft", "WinGet", "Packages",
+                "Gyan.FFmpeg*", "**", "ffmpeg.exe"), recursive=True)
+            if hits:
+                return hits[0]
+        return None
+    # macOS (Homebrew on Apple Silicon + Intel) and Linux (apt/yum/snap shims).
+    for cand in ("/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg",
+                 "/usr/bin/ffmpeg", "/snap/bin/ffmpeg"):
+        if os.path.exists(cand):
+            return cand
     return None
 
 

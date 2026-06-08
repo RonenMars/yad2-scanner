@@ -1,0 +1,24 @@
+# Yad2 Rental Scanner — Linux cron schedule (the equivalent of task.xml).
+#
+# Mirrors the Windows job: every 3h (00,03,06,09,12,15,18,21) PLUS a dedicated
+# 08:30 run. Edit the absolute paths to your checkout first, then install with:
+#     crontab crontab.example        # replaces your crontab with this file, or
+#     crontab -e                     # and paste the two job lines in by hand
+#
+# CRON_TZ pins the schedule to Israel time (Vixie/ISC cron supports it); the
+# app's quiet-hours logic is internal and always uses Asia/Jerusalem regardless.
+#
+# CAVEAT vs Windows: plain cron does NOT catch up runs missed while the box was
+# off/asleep (no StartWhenAvailable equivalent). For catch-up + wake, use a
+# systemd timer with `Persistent=true` (and `WakeSystem=true`) instead — see the
+# README "Scheduling" section.
+#
+#  ┌── minute
+#  │  ┌────────────── hour(s)
+#  │  │             ┌─ day-of-month
+#  │  │             │ ┌─ month
+#  │  │             │ │ ┌─ day-of-week
+#  │  │             │ │ │
+CRON_TZ=Asia/Jerusalem
+0  0,3,6,9,12,15,18,21 * * *  cd /home/you/dev/yad2-scanner && .venv/bin/python scan.py >> scan.error.log 2>&1
+30 8                   * * *  cd /home/you/dev/yad2-scanner && .venv/bin/python scan.py >> scan.error.log 2>&1

@@ -1,8 +1,8 @@
-# Yad2 Rental Scanner (Windows, native Python)
+# Yad2 Rental Scanner (Windows / macOS / Linux, native Python)
 
 [![CI](https://github.com/RonenMars/yad2-scanner/actions/workflows/ci.yml/badge.svg)](https://github.com/RonenMars/yad2-scanner/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue?logo=python&logoColor=white)
-![Platform](https://img.shields.io/badge/platform-Windows-0078D6?logo=windows&logoColor=white)
+![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-555?logo=python&logoColor=white)
 ![Playwright](https://img.shields.io/badge/scraping-Playwright-2EAD33?logo=playwright&logoColor=white)
 ![Status](https://img.shields.io/badge/status-active-success)
 
@@ -65,6 +65,7 @@ $APP = "C:\Users\PC\Desktop\dev\yad2-scanner\scan.py"
 
 ## Setup
 
+**Windows (PowerShell):**
 ```powershell
 cd C:\Users\PC\Desktop\dev\yad2-scanner
 python -m venv .venv
@@ -74,8 +75,25 @@ copy .env.example .env              # then fill in .env (see below)
 winget install -e --id Gyan.FFmpeg  # for mp4 video conversion
 ```
 
-`tzdata` is **required** (Windows has no zoneinfo DB) — it's pinned; without it
-`ZoneInfo("Asia/Jerusalem")` raises `ZoneInfoNotFoundError`.
+**macOS / Linux (bash):**
+```bash
+cd ~/dev/yad2-scanner
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m patchright install chromium       # Linux: append --with-deps (installs OS libs)
+cp .env.example .env                                   # then fill in .env (see below)
+brew install ffmpeg                                    # macOS  (Linux: sudo apt install ffmpeg)
+```
+
+The venv python is the only path that differs between shells:
+`.\.venv\Scripts\python.exe` on Windows, `.venv/bin/python` on macOS/Linux. The
+app itself is OS-agnostic — it auto-detects the platform for the browser
+User-Agent and for locating ffmpeg, and prefers real system Chrome, then Edge,
+then patchright's bundled Chromium.
+
+`tzdata` is **required on Windows** (no system zoneinfo DB) and harmless
+elsewhere — it's pinned, so `ZoneInfo("Asia/Jerusalem")` resolves everywhere;
+without it Windows raises `ZoneInfoNotFoundError`.
 
 ### Storage A — Neon Postgres
 Either via the **web console** (most reliable) or `neonctl`:
@@ -83,10 +101,10 @@ Either via the **web console** (most reliable) or `neonctl`:
   Central 1 (Frankfurt), Neon Auth OFF** → Connect → copy the
   `postgresql://…neon.tech/neondb?sslmode=require` string → paste into `.env`
   `DATABASE_URL=`.
-- **CLI:** `npm i -g neonctl`, then `neonctl auth` (browser), then
-  `pwsh -File ./setup_neon.ps1` which creates the project and writes
-  `DATABASE_URL`. *(`neonctl` needs Node 20.19+/22.12+/≥23; Node 21 can hang —
-  use the console if so.)*
+- **CLI:** `npm i -g neonctl`, then `neonctl auth` (browser), then the helper
+  that creates the project and writes `DATABASE_URL` — `pwsh -File ./setup_neon.ps1`
+  on Windows, or `./setup_neon.sh` on macOS/Linux (needs `jq`). *(`neonctl` needs
+  Node 20.19+/22.12+/≥23; Node 21 can hang — use the console if so.)*
 
 ### Storage B — Google Sheets (+ Gmail), one OAuth
 Gmail (alerts) and Sheets (storage) **share one OAuth client + one `token.json`**
@@ -195,11 +213,16 @@ ffmpeg/ffprobe are auto-located even off-PATH (winget shim). Disk grows over tim
 
 ---
 
-## Windows Task Scheduler (unattended, every 3h + 08:30)
+## Scheduling (unattended, every 3h + 08:30)
 
-`task.xml` is preconfigured for this machine (UserId `PC`, the venv python, the
-project paths, runs whether logged on or not, `WakeToRun`, `StartWhenAvailable`,
-`RestartOnFailure`). Import it in an **elevated** shell (prompts for your password
+Three preconfigured definitions, one per OS — all fire on the same cadence
+(00,03,06,09,12,15,18,21 + a dedicated 08:30). Set the machine's timezone to
+**Asia/Jerusalem** so the triggers line up with the app's internal quiet-hours
+logic.
+
+**Windows — Task Scheduler (`task.xml`):** preconfigured (UserId `PC`, the venv
+python, project paths, runs logged-on-or-not, `WakeToRun`, `StartWhenAvailable`,
+`RestartOnFailure`). Import in an **elevated** shell (prompts for your password
 so it can run logged-off):
 
 ```powershell
@@ -208,18 +231,41 @@ schtasks /Query /TN "Yad2 Scanner"
 schtasks /Run   /TN "Yad2 Scanner"   # smoke-test once; check scan.log + Telegram
 ```
 
+**macOS — launchd (`com.yad2.scanner.plist`):** edit the four absolute paths in
+the file, then:
+
+```bash
+cp com.yad2.scanner.plist ~/Library/LaunchAgents/
+launchctl load  ~/Library/LaunchAgents/com.yad2.scanner.plist   # enable
+launchctl start com.yad2.scanner                                # smoke-test now
+```
+
+launchd runs any trigger missed while the Mac slept on wake (≈ `StartWhenAvailable`).
+A LaunchAgent runs only while you're logged in — for an always-on headless Mac,
+enable automatic login or promote it to a `/Library/LaunchDaemons` daemon.
+
+**Linux — cron (`crontab.example`):** edit the paths, then `crontab crontab.example`
+(or paste the two job lines into `crontab -e`). Plain cron does **not** catch up
+runs missed while the box was off — for that, use a **systemd timer** with
+`Persistent=true` (add `WakeSystem=true` to wake the machine), the true
+equivalent of the Windows `StartWhenAvailable` + `WakeToRun`.
+
 Quiet hours **22:00–08:30** (Asia/Jerusalem): it scrapes + saves but suppresses
 all notifications; the first non-quiet run flushes the accumulated batch (titled
 🌅 סיכום לילה). `>5` new → one consolidated Telegram + one HTML email; `≤5` →
 individual messages. Logs to `scan.log` (rotating 5 MB ×3); import-time stderr to
-`scan.error.log`. Recommended: `powercfg /change standby-timeout-ac 0`.
+`scan.error.log`. Recommended: keep the machine from sleeping (Windows
+`powercfg /change standby-timeout-ac 0`; macOS `caffeinate` / Energy Saver;
+Linux disable suspend) — or let the scheduler's wake/catch-up handle it.
 
 ---
 
 ## Helper scripts
 
-- **`setup_neon.ps1`** — create/reuse the Neon project via `neonctl` and write
-  `DATABASE_URL` into `.env`. Run from your own session: `pwsh -File ./setup_neon.ps1`.
+- **`setup_neon.ps1`** / **`setup_neon.sh`** — create/reuse the Neon project via
+  `neonctl` and write `DATABASE_URL` into `.env`. Run from your own session:
+  `pwsh -File ./setup_neon.ps1` (Windows) or `./setup_neon.sh` (macOS/Linux,
+  needs `jq`).
 - **Wipe all data** — `scan.py --reset` (interactive: asks to confirm **three
   times**, each differently, before dropping Neon tables + clearing the Sheet),
   or the non-interactive `python reset_stores.py --yes` for scripts.
@@ -239,14 +285,19 @@ aren't on Individual/Families plans).
    vault item).
 2. **Secrets item** — in vault `yad2-scanner`, item **`secrets`** with fields
    `database_url`, `telegram_token`, `telegram_chat_id`.
-3. **Token env var** — `setx OP_SERVICE_ACCOUNT_TOKEN "ops_..."` (per-user; the
-   scheduled task inherits it).
+3. **Token env var** — Windows `setx OP_SERVICE_ACCOUNT_TOKEN "ops_..."`
+   (per-user; the scheduled task inherits it); macOS/Linux export it from your
+   shell profile (`~/.zprofile` / `~/.bashrc`) or, for launchd/cron, source it in
+   the job (cron lines run with a bare env, so set it explicitly there).
 
 **How it runs:** [`.env.op`](.env.op) holds `op://yad2-scanner/secrets/<field>`
 references (+ non-secret config). Launch with:
 
 ```powershell
-op run --env-file=.env.op -- .\.venv\Scripts\python.exe scan.py
+op run --env-file=.env.op -- .\.venv\Scripts\python.exe scan.py   # Windows
+```
+```bash
+op run --env-file=.env.op -- .venv/bin/python scan.py             # macOS / Linux
 ```
 
 `op run` injects the resolved secrets into the process env (the app reads them
@@ -283,22 +334,30 @@ the plaintext `.env` can be deleted — secrets then come only from 1Password.
 | `gauth.py` | unified Google OAuth (one token for Gmail + Sheets) |
 | `notifier.py` | Telegram + Gmail delivery, message formatting |
 | `summarizer.py` | 21:00 daily summary |
-| `task.xml` | Task Scheduler definition |
+| `task.xml` / `task.op.xml` | Windows Task Scheduler definition (+ `op run` variant) |
+| `com.yad2.scanner.plist` | macOS launchd agent (every 3h + 08:30) |
+| `crontab.example` | Linux cron schedule (every 3h + 08:30) |
+| `setup_neon.ps1` / `setup_neon.sh` | create/reuse the Neon project, write `DATABASE_URL` |
 
 ---
 
 ## Troubleshooting
 
 - **Blocked → PerimeterX/ShieldSquare (`validate.perfdrive.com`)** — usually the
-  `HeadlessChrome` UA; ensure `CHROME_UA` matches your Chrome major version,
-  delete `.user-data/` to drop a poisoned profile, try `YAD2_HEADED=1`.
+  `HeadlessChrome` UA; ensure `CHROME_MAJOR` in `scraper.py` matches your Chrome
+  major version (the platform token is auto-set from the host OS), delete
+  `.user-data/` to drop a poisoned profile, try `YAD2_HEADED=1`.
 - **Google `Error 403: access_denied`** — your Gmail isn't a **test user** on the
   consent screen, or `credentials.json` is from a **different project**. Add the
   test user in the same project as the credentials, then re-`--auth`.
 - **`neonctl` hangs** — Node 21; use the Neon web console, or install Node 22 LTS.
 - **0 results** — search filters too tight; loosen `DEFAULT_SEARCH_URL`.
 - **Phone column empty** — expected; the reveal is bot-protected.
-- **Videos stay `.webm` / show `0s`** — ffmpeg/ffprobe missing; `winget install -e --id Gyan.FFmpeg`.
-- **`ZoneInfoNotFoundError`** — `pip install tzdata`.
+- **Videos stay `.webm` / show `0s`** — ffmpeg/ffprobe missing; install it
+  (Windows `winget install -e --id Gyan.FFmpeg`, macOS `brew install ffmpeg`,
+  Linux `sudo apt install ffmpeg`). It's auto-located on PATH and in the common
+  per-OS install dirs.
+- **`ZoneInfoNotFoundError`** (Windows) — `pip install tzdata` (already pinned in
+  `requirements.txt`; mac/linux use the system zoneinfo DB).
 - **Selectors broke** — Yad2 ships UI changes; validated selectors + rationale are
   at the top of `scraper.py`; run `--dry-run` to see what Stage 1/2 extract.
