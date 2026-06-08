@@ -1,6 +1,10 @@
 "use client";
 
-import { STATUS_OPTIONS, type ListingStatus } from "@/lib/listing-status";
+import {
+  STATUS_OPTIONS,
+  statusOption,
+  type ListingStatus,
+} from "@/lib/listing-status";
 
 /**
  * Presentational form fields for editing a listing's tracking meta, shared by
@@ -28,7 +32,7 @@ export function StatusField({
         value={value}
         disabled={disabled}
         onChange={(e) => onChange(e.target.value as ListingStatus)}
-        className={CONTROL}
+        className={`rounded-md border px-2 py-1.5 text-sm font-medium ${statusOption(value).chipClass}`}
       >
         {STATUS_OPTIONS.map((o) => (
           <option key={o.value} value={o.value} className={o.chipClass}>
