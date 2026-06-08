@@ -19,6 +19,13 @@
   }
 }
 
+html {
+  /* Always reserve the scrollbar gutter so content doesn't shift when the
+     page scrollbar appears/disappears (e.g. expanding the filter, navigating,
+     or opening the detail drawer). */
+  scrollbar-gutter: stable;
+}
+
 body {
   background: var(--background);
   color: var(--foreground);
