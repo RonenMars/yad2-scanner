@@ -33,7 +33,7 @@ export interface StatusOption {
 /** Ordered for display in dropdowns. */
 export const STATUS_OPTIONS: readonly StatusOption[] = [
   { value: "pending", label: "ממתין", chipClass: "bg-zinc-100 text-zinc-600 border-zinc-200" },
-  { value: "irrelevant", label: "לא רלוונטי", chipClass: "bg-zinc-200 text-zinc-500 border-zinc-300" },
+  { value: "irrelevant", label: "לא רלוונטי", chipClass: "bg-red-100 text-red-800 border-red-200" },
   { value: "no-answer", label: "אין מענה", chipClass: "bg-amber-100 text-amber-800 border-amber-200" },
   { value: "call-again-later", label: "להתקשר שוב", chipClass: "bg-blue-100 text-blue-800 border-blue-200" },
   { value: "visit-scheduled", label: "ביקור נקבע", chipClass: "bg-violet-100 text-violet-800 border-violet-200" },
