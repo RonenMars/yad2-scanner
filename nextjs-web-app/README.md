@@ -73,7 +73,12 @@ This Next.js app lives in the `nextjs-web-app/` **subdirectory** of the
      **pooled** connection string.
    - **Or** add `DATABASE_URL` manually as a Production environment variable
      (the pooled Neon string).
-3. **Deploy.** The build runs `next build` (Turbopack). All data routes are
+3. **Restrict access.** Listings include **phone numbers and exact addresses**
+   (personal data). Do **not** expose the deployment on a public URL — enable
+   access control before/at first deploy, e.g. Vercel **Password Protection**
+   or **Vercel Authentication** (Project → Settings → Deployment Protection),
+   or put it behind your own auth.
+4. **Deploy.** The build runs `next build` (Turbopack). All data routes are
    dynamic (`force-dynamic`) so reads always reflect live scraper data.
 
 The app makes only `SELECT` queries; it never writes to the database.
