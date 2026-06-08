@@ -62,6 +62,8 @@ export function ListingsExplorer({
       params === initialParams
         ? { pages: [initialPage], pageParams: [null] }
         : undefined,
+    // Keep showing previous data while new sort/filter results load — no blank flash.
+    placeholderData: (prev) => prev,
   });
 
   const items = useMemo(
@@ -84,6 +86,7 @@ export function ListingsExplorer({
         sort={sort}
         onSortChange={setSort}
         hasNextPage={Boolean(query.hasNextPage)}
+        isFetching={query.isFetching}
         isFetchingNextPage={query.isFetchingNextPage}
         fetchNextPage={query.fetchNextPage}
         isError={query.isError}

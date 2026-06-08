@@ -4,6 +4,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 import { CommentThread } from "@/components/listings/comment-thread";
+import { HE } from "@/locales/he";
 import type { Listing } from "@/lib/types";
 
 /**
@@ -84,11 +85,11 @@ export function MetaPopover({
               onMouseDown={(e) => e.stopPropagation()}
             >
               <div className="mb-2 flex items-center justify-between">
-                <h3 className="text-sm font-semibold text-zinc-700">הערות</h3>
+                <h3 className="text-sm font-semibold text-zinc-700">{HE.meta.notes}</h3>
                 <button
                   type="button"
                   onClick={() => setOpen(false)}
-                  aria-label="סגירה"
+                  aria-label={HE.meta.close}
                   className="rounded p-1 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700"
                 >
                   ✕

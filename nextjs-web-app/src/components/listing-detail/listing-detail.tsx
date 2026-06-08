@@ -1,12 +1,7 @@
 import { FeatureChips } from "@/components/listing-detail/feature-chips";
 import { ListingMetaEditor } from "@/components/listing-detail/listing-meta-editor";
 import { PriceSparkline } from "@/components/listing-detail/price-sparkline";
-import {
-  formatNumber,
-  formatPrice,
-  formatRooms,
-  formatSqm,
-} from "@/lib/format";
+import { formatPrice, formatRooms, formatSqm } from "@/lib/format";
 import type { Listing } from "@/lib/types";
 
 export function ListingDetail({ listing }: { listing: Listing }) {

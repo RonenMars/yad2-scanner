@@ -1,0 +1,20 @@
+version: 2
+updates:
+  # Next.js web app dependencies.
+  - package-ecosystem: npm
+    directory: /nextjs-web-app
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      # Batch routine non-major bumps into a single PR to cut noise.
+      minor-and-patch:
+        update-types:
+          - minor
+          - patch
+
+  # GitHub Actions used by the workflows in this repo.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

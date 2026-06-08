@@ -5,6 +5,7 @@ import { useState } from "react";
 import { FEATURE_COLUMNS, type AmenityKey } from "@/lib/features";
 import { STATUS_OPTIONS, type ListingStatus } from "@/lib/listing-status";
 import type { FilterFacets, ListingFilters } from "@/lib/types";
+import { HE } from "@/locales/he";
 
 const AMENITY_CHIPS = FEATURE_COLUMNS.filter((c) => c.key !== "mamad");
 
@@ -27,13 +28,15 @@ export function FilterBar({
 
   const toggleAmenity = (key: AmenityKey) => {
     const set = new Set(filters.amenities ?? []);
-    set.has(key) ? set.delete(key) : set.add(key);
+    if (set.has(key)) set.delete(key);
+    else set.add(key);
     patch({ amenities: set.size ? [...set] : undefined });
   };
 
   const toggleStatus = (value: ListingStatus) => {
     const set = new Set(filters.status ?? []);
-    set.has(value) ? set.delete(value) : set.add(value);
+    if (set.has(value)) set.delete(value);
+    else set.add(value);
     patch({ status: set.size ? [...set] : undefined });
   };
 
@@ -93,7 +96,7 @@ export function FilterBar({
                 />
               )}
             </svg>
-            סינון
+            {HE.filter.heading}
           </span>
           {activeCount > 0 && (
             <span className="rounded-full bg-zinc-800 px-2 py-0.5 text-xs text-white">
@@ -102,7 +105,7 @@ export function FilterBar({
           )}
         </span>
         <span className="text-xs text-zinc-500">
-          {loading ? "טוען…" : `${total} תוצאות${hasMore ? "+" : ""}`}
+          {loading ? HE.filter.loading : HE.filter.results(total, hasMore)}
         </span>
       </button>
 
@@ -110,32 +113,32 @@ export function FilterBar({
         <div className="border-t border-zinc-200 p-4">
           <div className="flex flex-wrap items-end gap-3">
         <Select
-          label="עיר"
+          label={HE.columns.city}
           value={filters.city ?? ""}
           options={facets.cities}
           onChange={(v) => patch({ city: v || undefined })}
         />
         <Select
-          label="שכונה"
+          label={HE.columns.neighborhood}
           value={filters.neighborhood ?? ""}
           options={facets.neighborhoods}
           onChange={(v) => patch({ neighborhood: v || undefined })}
         />
         <Select
-          label="סוג נכס"
+          label={HE.filter.propertyType}
           value={filters.propertyType ?? ""}
           options={facets.propertyTypes}
           onChange={(v) => patch({ propertyType: v || undefined })}
         />
         <Range
-          label="מחיר"
+          label={HE.columns.price}
           min={filters.minPrice}
           max={filters.maxPrice}
           onMin={(v) => patch({ minPrice: v })}
           onMax={(v) => patch({ maxPrice: v })}
         />
         <Range
-          label="חדרים"
+          label={HE.columns.rooms}
           step={0.5}
           min={filters.minRooms}
           max={filters.maxRooms}
@@ -143,7 +146,7 @@ export function FilterBar({
           onMax={(v) => patch({ maxRooms: v })}
         />
         <Range
-          label='מ״ר'
+          label={HE.columns.sqm}
           min={filters.minSqm}
           max={filters.maxSqm}
           onMin={(v) => patch({ minSqm: v })}
@@ -157,7 +160,7 @@ export function FilterBar({
             checked={Boolean(filters.mamad)}
             onChange={(e) => patch({ mamad: e.target.checked || undefined })}
           />
-          ממ&quot;ד
+          {HE.columns.mamad}
         </label>
 
         {active && (
@@ -166,7 +169,7 @@ export function FilterBar({
             onClick={clear}
             className="ml-auto rounded-md border border-zinc-300 px-3 py-2 text-sm text-zinc-600 hover:bg-zinc-100"
           >
-            נקה סינון
+            {HE.filter.clearFilter}
           </button>
         )}
       </div>

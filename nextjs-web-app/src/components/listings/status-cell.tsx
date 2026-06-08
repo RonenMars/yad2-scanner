@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { useMetaSaver } from "@/components/listings/use-meta-saver";
 import { toDateTimeLocal } from "@/lib/format";
+import { HE } from "@/locales/he";
 import {
 	DATE_SENSITIVE,
 	STATUS_OPTIONS,
@@ -64,7 +65,7 @@ export function StatusCell({ listing }: { listing: Listing }) {
 				disabled={pending}
 				onChange={(e) => onStatusChange(e.target.value as ListingStatus)}
 				className={`max-w-full rounded-full border px-2 py-0.5 text-xs font-medium ${opt.chipClass}`}
-				aria-label="סטטוס"
+				aria-label={HE.meta.statusLabel}
 			>
 				{STATUS_OPTIONS.map((o) => (
 					<option key={o.value} value={o.value} className={o.chipClass}>
