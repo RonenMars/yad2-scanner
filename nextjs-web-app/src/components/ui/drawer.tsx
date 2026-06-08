@@ -3,6 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 
+import { HE } from "@/locales/he";
+
 /** Slide-over panel used to render an intercepted listing route as a modal. */
 export function Drawer({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -33,11 +35,11 @@ export function Drawer({ children }: { children: React.ReactNode }) {
         className="absolute inset-y-0 start-0 flex w-full max-w-lg flex-col bg-white shadow-2xl"
       >
         <div className="flex items-center justify-between border-b border-zinc-200 px-5 py-3">
-          <span className="text-sm font-medium text-zinc-500">פרטי דירה</span>
+          <span className="text-sm font-medium text-zinc-500">{HE.drawer.title}</span>
           <button
             type="button"
             onClick={close}
-            aria-label="סגירה"
+            aria-label={HE.meta.close}
             className="rounded-md p-1 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900"
           >
             ✕

@@ -15,7 +15,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { MetaPopover } from "@/components/listings/meta-popover";
 import { StatusCell } from "@/components/listings/status-cell";
-import { formatNumber, formatPrice, formatRooms } from "@/lib/format";
+import { formatNumber, formatPrice, formatRooms, formatSqm } from "@/lib/format";
 import { HE } from "@/locales/he";
 import type { Listing, ListingSort, SortField } from "@/lib/types";
 
@@ -32,7 +32,8 @@ const col = createColumnHelper<Listing>();
 
 // Columns defined right-to-left (first = rightmost under dir="rtl").
 // enableSorting: true only for columns that match a server SortField.
-const COLUMNS: ColumnDef<Listing, unknown>[] = [
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const COLUMNS: ColumnDef<Listing, any>[] = [
   col.accessor("propertyType", {
     id: "propertyType",
     header: HE.columns.type,
@@ -179,6 +180,82 @@ function fromSortingState(s: SortingState): ListingSort | undefined {
   return { field: first.id as SortField, dir: first.desc ? "desc" : "asc" };
 }
 
+// ─── Expanded row detail panel ────────────────────────────────────────────────
+function ExpandedRow({ listing, fullHref }: { listing: Listing; fullHref?: string }) {
+  const facts = [
+    listing.address,
+    listing.floor ? `${HE.columns.floor} ${listing.floor}` : null,
+    listing.sqm ? formatSqm(listing.sqm) : null,
+    listing.hasMamad ? HE.columns.mamad : null,
+  ].filter(Boolean) as string[];
+
+  const latestComment = listing.comments.at(-1)?.body;
+  const followUp = listing.followUpAt;
+
+  return (
+    <div
+      className="border-t border-zinc-100 bg-zinc-50/70 px-3 py-2.5"
+      // Prevent the row-level click from toggling collapse when interacting here
+      onClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => e.stopPropagation()}
+    >
+      {/* Facts row */}
+      <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-zinc-500">
+        {facts.map((f) => (
+          <span key={f}>{f}</span>
+        ))}
+        {latestComment && (
+          <span className="italic text-zinc-400">💬 {latestComment}</span>
+        )}
+        {followUp && (
+          <span className="text-zinc-400">📅 {followUp}</span>
+        )}
+      </div>
+
+      {/* Action row */}
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        {listing.phone && (
+          <a
+            href={`tel:${listing.phone}`}
+            className="rounded border border-zinc-200 bg-white px-2 py-1 text-xs text-zinc-700 hover:bg-zinc-100"
+          >
+            📞 {listing.phone}
+          </a>
+        )}
+        {listing.listingUrl && (
+          <a
+            href={listing.listingUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="rounded border border-zinc-200 bg-white px-2 py-1 text-xs text-zinc-700 hover:bg-zinc-100"
+          >
+            {HE.detail.viewOnYad2}
+          </a>
+        )}
+        {listing.mapUrl && (
+          <a
+            href={listing.mapUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="rounded border border-zinc-200 bg-white px-2 py-1 text-xs text-zinc-700 hover:bg-zinc-100"
+          >
+            {HE.detail.viewMap}
+          </a>
+        )}
+        {fullHref && (
+          <Link
+            href={fullHref}
+            scroll={false}
+            className="rounded bg-zinc-900 px-2 py-1 text-xs font-medium text-white hover:bg-zinc-700"
+          >
+            {HE.detail.viewFull}
+          </Link>
+        )}
+      </div>
+    </div>
+  );
+}
+
 // ─── Component ───────────────────────────────────────────────────────────────
 export function VirtualTable({
   items,
@@ -202,6 +279,7 @@ export function VirtualTable({
   const parentRef = useRef<HTMLDivElement>(null);
   const columnVisibility = useColumnVisibility();
   const sortingState = toSortingState(sort);
+  const [expandedId, setExpandedId] = useState<string | null>(null);
 
   const table = useReactTable({
     data: items,
@@ -220,10 +298,12 @@ export function VirtualTable({
 
   const rows = table.getRowModel().rows;
 
+  // measureElement lets the virtualizer handle rows that expand beyond ROW_HEIGHT.
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => parentRef.current,
     estimateSize: () => ROW_HEIGHT,
+    measureElement: (el) => el.getBoundingClientRect().height,
     overscan: 10,
   });
 
@@ -300,54 +380,61 @@ export function VirtualTable({
                 {virtualItems.map((vi) => {
                   const row = rows[vi.index];
                   const l = row.original;
+                  const listingId = l.listingId ?? String(l.id);
+                  const isExpanded = expandedId === listingId;
                   const href = l.listingId
                     ? `/listings/${encodeURIComponent(l.listingId)}`
                     : undefined;
 
-                  const inner = (
-                    <div
-                      className="grid h-full items-center text-sm text-zinc-700"
-                      style={{ gridTemplateColumns }}
-                    >
-                      {row.getVisibleCells().map((cell) => (
-                        <div
-                          key={cell.id}
-                          className={`truncate px-3 ${alignClass(
-                            cell.column.columnDef.meta?.align,
-                          )}`}
-                        >
-                          {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                        </div>
-                      ))}
-                    </div>
-                  );
+                  const toggle = () =>
+                    setExpandedId((prev) => (prev === listingId ? null : listingId));
 
-                  const style = {
-                    position: "absolute" as const,
-                    top: 0,
-                    insetInlineStart: 0,
-                    width: "100%",
-                    height: ROW_HEIGHT,
-                    transform: `translateY(${vi.start}px)`,
-                  };
-
-                  return href ? (
-                    <Link
-                      key={l.id}
-                      href={href}
-                      scroll={false}
-                      style={style}
-                      className="block border-b border-zinc-100 hover:bg-zinc-50"
-                    >
-                      {inner}
-                    </Link>
-                  ) : (
+                  return (
                     <div
                       key={l.id}
-                      style={style}
-                      className="block border-b border-zinc-100"
+                      data-index={vi.index}
+                      ref={virtualizer.measureElement}
+                      role="button"
+                      tabIndex={0}
+                      onClick={toggle}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          toggle();
+                        }
+                      }}
+                      style={{
+                        position: "absolute",
+                        top: 0,
+                        insetInlineStart: 0,
+                        width: "100%",
+                        transform: `translateY(${vi.start}px)`,
+                      }}
+                      className={`cursor-pointer border-b border-zinc-100 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-zinc-400 ${
+                        isExpanded ? "bg-zinc-50" : "hover:bg-zinc-50"
+                      }`}
                     >
-                      {inner}
+                      {/* Fixed-height cells row */}
+                      <div
+                        className="grid items-center text-sm text-zinc-700"
+                        style={{ gridTemplateColumns, height: ROW_HEIGHT }}
+                      >
+                        {row.getVisibleCells().map((cell) => (
+                          <div
+                            key={cell.id}
+                            className={`truncate px-3 ${alignClass(
+                              cell.column.columnDef.meta?.align,
+                            )}`}
+                          >
+                            {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                          </div>
+                        ))}
+                      </div>
+
+                      {/* Expanded detail panel */}
+                      {isExpanded && (
+                        <ExpandedRow listing={l} fullHref={href} />
+                      )}
                     </div>
                   );
                 })}

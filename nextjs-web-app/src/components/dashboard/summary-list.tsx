@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { formatPrice } from "@/lib/format";
+import { HE } from "@/locales/he";
 import type { SummaryListing } from "@/lib/types";
 
 export function SummaryList({
@@ -37,7 +38,7 @@ export function SummaryList({
                     rel="noopener noreferrer"
                     className="text-xs text-zinc-400 hover:text-zinc-600"
                   >
-                    צפייה ביד2 ↗
+                    {HE.detail.viewOnYad2}
                   </a>
                 )}
               </div>
@@ -55,7 +56,7 @@ export function SummaryList({
                     href={`/listings/${encodeURIComponent(it.listingId)}`}
                     className="text-xs text-blue-600 hover:underline"
                   >
-                    פרטים
+                    {HE.detail.details}
                   </Link>
                 )}
               </div>

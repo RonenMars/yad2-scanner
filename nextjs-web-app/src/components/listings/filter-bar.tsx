@@ -195,7 +195,7 @@ export function FilterBar({
           </div>
 
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <span className="text-xs text-zinc-500">סטטוס מעקב:</span>
+            <span className="text-xs text-zinc-500">{HE.filter.trackingStatus}</span>
             {STATUS_OPTIONS.map((o) => {
               const on = filters.status?.includes(o.value) ?? false;
               return (
@@ -239,7 +239,7 @@ function Select({
         onChange={(e) => onChange(e.target.value)}
         className="min-w-36 rounded-md border border-zinc-300 bg-white px-2 py-1.5 text-sm text-zinc-900"
       >
-        <option value="">הכול</option>
+        <option value="">{HE.filter.all}</option>
         {options.map((o) => (
           <option key={o} value={o}>
             {o}
@@ -269,9 +269,9 @@ function Range({
     <div className="flex flex-col gap-1 text-xs text-zinc-500">
       {label}
       <div className="flex items-center gap-1">
-        <NumberInput value={min} step={step} placeholder="מ-" onCommit={onMin} />
+        <NumberInput value={min} step={step} placeholder={HE.filter.rangeFrom} onCommit={onMin} />
         <span className="text-zinc-300">–</span>
-        <NumberInput value={max} step={step} placeholder="עד" onCommit={onMax} />
+        <NumberInput value={max} step={step} placeholder={HE.filter.rangeTo} onCommit={onMax} />
       </div>
     </div>
   );

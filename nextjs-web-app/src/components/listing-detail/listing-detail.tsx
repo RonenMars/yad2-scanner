@@ -2,16 +2,17 @@ import { FeatureChips } from "@/components/listing-detail/feature-chips";
 import { ListingMetaEditor } from "@/components/listing-detail/listing-meta-editor";
 import { PriceSparkline } from "@/components/listing-detail/price-sparkline";
 import { formatPrice, formatRooms, formatSqm } from "@/lib/format";
+import { HE } from "@/locales/he";
 import type { Listing } from "@/lib/types";
 
 export function ListingDetail({ listing }: { listing: Listing }) {
   const facts: Array<[string, string]> = [
-    ["חדרים", formatRooms(listing.rooms)],
-    ["שטח", formatSqm(listing.sqm)],
-    ["קומה", listing.floor ?? "—"],
-    ["סוג נכס", listing.propertyType ?? "—"],
-    ["מעלית", listing.amenities.elevator ? "יש" : "אין"],
-    ["נמצא בתאריך", listing.dateFound ?? "—"],
+    [HE.detail.rooms, formatRooms(listing.rooms)],
+    [HE.detail.area, formatSqm(listing.sqm)],
+    [HE.detail.floor, listing.floor ?? "—"],
+    [HE.detail.propertyType, listing.propertyType ?? "—"],
+    [HE.detail.elevator, listing.amenities.elevator ? HE.detail.yes : HE.detail.no],
+    [HE.detail.foundDate, listing.dateFound ?? "—"],
   ];
 
   return (
@@ -21,7 +22,7 @@ export function ListingDetail({ listing }: { listing: Listing }) {
           {formatPrice(listing.price)}
         </div>
         <div className="text-zinc-600">
-          {[listing.neighborhood, listing.city].filter(Boolean).join(" · ") ||
+          {[listing.neighborhood, listing.city].filter(Boolean).join(` ${HE.detail.separator} `) ||
             "—"}
         </div>
         {listing.address && (
@@ -33,7 +34,7 @@ export function ListingDetail({ listing }: { listing: Listing }) {
         // eslint-disable-next-line @next/next/no-img-element -- external Yad2 CDN; avoid next/image remote config
         <img
           src={listing.thumbnailUrl}
-          alt={listing.address ?? "תמונת הנכס"}
+          alt={listing.address ?? HE.detail.propertyPhoto}
           referrerPolicy="no-referrer"
           loading="lazy"
           className="h-56 w-full rounded-lg object-cover"
@@ -65,7 +66,7 @@ export function ListingDetail({ listing }: { listing: Listing }) {
             rel="noopener noreferrer"
             className="rounded-md border border-zinc-300 px-3 py-2 text-sm text-zinc-700 hover:bg-zinc-100"
           >
-            צפייה ביד2 ↗
+            {HE.detail.viewOnYad2}
           </a>
         )}
         {listing.mapUrl && (
@@ -75,7 +76,7 @@ export function ListingDetail({ listing }: { listing: Listing }) {
             rel="noopener noreferrer"
             className="rounded-md border border-zinc-300 px-3 py-2 text-sm text-zinc-700 hover:bg-zinc-100"
           >
-            🗺️ מפה ↗
+            {HE.detail.viewMap}
           </a>
         )}
       </div>
@@ -83,12 +84,12 @@ export function ListingDetail({ listing }: { listing: Listing }) {
       <ListingMetaEditor listing={listing} />
 
       <section className="space-y-2">
-        <h3 className="text-sm font-semibold text-zinc-700">מאפיינים</h3>
+        <h3 className="text-sm font-semibold text-zinc-700">{HE.detail.features}</h3>
         <FeatureChips listing={listing} />
       </section>
 
       <section className="space-y-2">
-        <h3 className="text-sm font-semibold text-zinc-700">היסטוריית מחירים</h3>
+        <h3 className="text-sm font-semibold text-zinc-700">{HE.detail.priceHistory}</h3>
         <PriceSparkline history={listing.priceHistory} />
         {listing.priceHistory.length > 1 && (
           <ul className="text-xs text-zinc-500">
@@ -103,7 +104,7 @@ export function ListingDetail({ listing }: { listing: Listing }) {
       </section>
 
       <p className="text-xs text-zinc-400">
-        נצפה לאחרונה: {listing.lastSeen ?? "—"} · מזהה {listing.listingId}
+        {HE.detail.lastSeenPrefix} {listing.lastSeen ?? "—"} {HE.detail.separator} {HE.detail.idLabel} {listing.listingId}
       </p>
     </article>
   );

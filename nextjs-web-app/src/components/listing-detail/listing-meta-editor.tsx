@@ -7,6 +7,7 @@ import { FollowUpField, StatusField } from "@/components/listings/meta-fields";
 import { useMetaSaver } from "@/components/listings/use-meta-saver";
 import { toDateTimeLocal } from "@/lib/format";
 import { DATE_SENSITIVE, type ListingStatus } from "@/lib/listing-status";
+import { HE } from "@/locales/he";
 import type { Listing } from "@/lib/types";
 
 /** Status / follow-up / comments editor shown inside the listing drawer. */
@@ -47,7 +48,7 @@ export function ListingMetaEditor({ listing }: { listing: Listing }) {
 
   return (
     <section className="space-y-3 rounded-lg border border-zinc-200 bg-zinc-50/60 p-4">
-      <h3 className="text-sm font-semibold text-zinc-700">מעקב</h3>
+      <h3 className="text-sm font-semibold text-zinc-700">{HE.meta.tracking}</h3>
 
       <StatusField
         value={status}
@@ -74,16 +75,16 @@ export function ListingMetaEditor({ listing }: { listing: Listing }) {
           disabled={pending || !dirty}
           className="rounded-md bg-zinc-900 px-3 py-2 text-sm font-medium text-white hover:bg-zinc-700 disabled:opacity-40"
         >
-          {pending ? "שומר…" : "שמירה"}
+          {pending ? HE.meta.saving : HE.meta.save}
         </button>
         {error && <span className="text-xs text-red-600">{error}</span>}
         {saved && !error && !dirty && (
-          <span className="text-xs text-emerald-600">נשמר ✓</span>
+          <span className="text-xs text-emerald-600">{HE.meta.saved}</span>
         )}
       </div>
 
       <div className="space-y-1">
-        <h4 className="text-xs font-medium text-zinc-500">הערות</h4>
+        <h4 className="text-xs font-medium text-zinc-500">{HE.meta.notes}</h4>
         <CommentThread listing={listing} />
       </div>
     </section>

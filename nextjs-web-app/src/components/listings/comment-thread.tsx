@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { useMetaSaver } from "@/components/listings/use-meta-saver";
 import { formatCommentDate } from "@/lib/format-comment-date";
+import { HE } from "@/locales/he";
 import type { Listing } from "@/lib/types";
 
 /**
@@ -37,7 +38,7 @@ export function CommentThread({ listing }: { listing: Listing }) {
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           rows={2}
-          placeholder="הוסף הערה…"
+          placeholder={HE.meta.addNotePlaceholder}
           className="resize-y rounded-md border border-zinc-300 bg-white px-2 py-1.5 text-sm text-zinc-900"
         />
         <div className="flex items-center justify-between gap-2">
@@ -52,7 +53,7 @@ export function CommentThread({ listing }: { listing: Listing }) {
             disabled={pending || !draft.trim()}
             className="rounded-md bg-zinc-900 px-2 py-1 text-xs font-medium text-white hover:bg-zinc-700 disabled:opacity-40"
           >
-            הוספה
+            {HE.meta.add}
           </button>
         </div>
       </div>
@@ -70,7 +71,7 @@ export function CommentThread({ listing }: { listing: Listing }) {
                   type="button"
                   onClick={() => removeComment(listingId, c.id)}
                   disabled={pending || c.id === "legacy"}
-                  aria-label="מחיקת הערה"
+                  aria-label={HE.meta.deleteNote}
                   className="shrink-0 rounded p-0.5 text-zinc-300 hover:bg-zinc-200 hover:text-zinc-700 disabled:opacity-0"
                 >
                   ✕

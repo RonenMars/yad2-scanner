@@ -5,6 +5,7 @@ import {
   statusOption,
   type ListingStatus,
 } from "@/lib/listing-status";
+import { HE } from "@/locales/he";
 
 /**
  * Presentational form fields for editing a listing's tracking meta, shared by
@@ -27,7 +28,7 @@ export function StatusField({
 }) {
   return (
     <label className={LABEL}>
-      סטטוס
+      {HE.meta.statusLabel}
       <select
         value={value}
         disabled={disabled}
@@ -53,7 +54,7 @@ export function FollowUpField({
 }) {
   return (
     <label className={LABEL}>
-      תאריך ושעה
+      {HE.meta.dateAndTime}
       <input
         type="datetime-local"
         value={value}
