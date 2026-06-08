@@ -31,7 +31,7 @@ export function StatusField({
         className={CONTROL}
       >
         {STATUS_OPTIONS.map((o) => (
-          <option key={o.value} value={o.value}>
+          <option key={o.value} value={o.value} className={o.chipClass}>
             {o.label}
           </option>
         ))}

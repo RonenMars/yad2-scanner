@@ -99,7 +99,7 @@ export function StatusCell({ listing }: { listing: Listing }) {
         aria-label="סטטוס"
       >
         {STATUS_OPTIONS.map((o) => (
-          <option key={o.value} value={o.value}>
+          <option key={o.value} value={o.value} className={o.chipClass}>
             {o.label}
           </option>
         ))}
