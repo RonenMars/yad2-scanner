@@ -31,13 +31,54 @@ export function FilterBar({
   };
 
   const clear = () => onChange({});
-  const active =
-    Object.values(filters).some((v) => v != null && v !== false) ||
-    (filters.amenities?.length ?? 0) > 0;
+  const activeCount =
+    [
+      filters.city,
+      filters.neighborhood,
+      filters.propertyType,
+      filters.minPrice,
+      filters.maxPrice,
+      filters.minRooms,
+      filters.maxRooms,
+      filters.minSqm,
+      filters.maxSqm,
+      filters.mamad || undefined,
+    ].filter((v) => v != null).length + (filters.amenities?.length ?? 0);
+  const active = activeCount > 0;
+
+  const [open, setOpen] = useState(false);
 
   return (
-    <section className="rounded-lg border border-zinc-200 bg-white p-4 shadow-sm">
-      <div className="flex flex-wrap items-end gap-3">
+    <section className="rounded-lg border border-zinc-200 bg-white shadow-sm">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        className="flex w-full items-center justify-between gap-3 px-4 py-3 text-start"
+      >
+        <span className="flex items-center gap-2 text-sm font-medium text-zinc-700">
+          <span
+            className={`inline-block text-zinc-400 transition-transform ${
+              open ? "rotate-90" : ""
+            }`}
+          >
+            ▶
+          </span>
+          סינון
+          {activeCount > 0 && (
+            <span className="rounded-full bg-zinc-800 px-2 py-0.5 text-xs text-white">
+              {activeCount}
+            </span>
+          )}
+        </span>
+        <span className="text-xs text-zinc-500">
+          {loading ? "טוען…" : `${total} תוצאות${hasMore ? "+" : ""}`}
+        </span>
+      </button>
+
+      {open && (
+        <div className="border-t border-zinc-200 p-4">
+          <div className="flex flex-wrap items-end gap-3">
         <Select
           label="עיר"
           value={filters.city ?? ""}
@@ -118,11 +159,9 @@ export function FilterBar({
             </button>
           );
         })}
-      </div>
-
-      <p className="mt-3 text-xs text-zinc-500">
-        {loading ? "טוען…" : `${total} תוצאות${hasMore ? "+" : ""}`}
-      </p>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

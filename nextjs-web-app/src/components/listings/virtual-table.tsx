@@ -22,16 +22,13 @@ interface Column {
   render: (l: Listing) => ReactNode;
 }
 
+// Order is right-to-left (first entry = rightmost column under dir="rtl").
 const COLUMNS: Column[] = [
   {
-    key: "price",
-    label: "מחיר",
-    width: 110,
-    field: "price",
-    align: "end",
-    render: (l) => (
-      <span className="font-semibold tabular-nums">{formatPrice(l.price)}</span>
-    ),
+    key: "propertyType",
+    label: "סוג",
+    width: 130,
+    render: (l) => l.propertyType ?? "—",
   },
   {
     key: "rooms",
@@ -42,25 +39,16 @@ const COLUMNS: Column[] = [
     render: (l) => formatRooms(l.rooms),
   },
   {
-    key: "sqm",
-    label: "מ״ר",
-    width: 80,
-    field: "sqm",
-    align: "center",
-    render: (l) => formatNumber(l.sqm),
-  },
-  {
     key: "neighborhood",
     label: "שכונה",
     width: 150,
     render: (l) => l.neighborhood ?? "—",
   },
-  { key: "city", label: "עיר", width: 110, render: (l) => l.city ?? "—" },
   {
-    key: "propertyType",
-    label: "סוג",
-    width: 130,
-    render: (l) => l.propertyType ?? "—",
+    key: "address",
+    label: "כתובת",
+    width: 200,
+    render: (l) => l.address ?? "—",
   },
   {
     key: "floor",
@@ -70,6 +58,14 @@ const COLUMNS: Column[] = [
     render: (l) => l.floor ?? "—",
   },
   {
+    key: "sqm",
+    label: "מ״ר",
+    width: 80,
+    field: "sqm",
+    align: "center",
+    render: (l) => formatNumber(l.sqm),
+  },
+  {
     key: "mamad",
     label: 'ממ"ד',
     width: 70,
@@ -77,11 +73,16 @@ const COLUMNS: Column[] = [
     render: (l) => (l.hasMamad ? "✅" : "❌"),
   },
   {
-    key: "address",
-    label: "כתובת",
-    width: 200,
-    render: (l) => l.address ?? "—",
+    key: "price",
+    label: "מחיר",
+    width: 110,
+    field: "price",
+    align: "end",
+    render: (l) => (
+      <span className="font-semibold tabular-nums">{formatPrice(l.price)}</span>
+    ),
   },
+  { key: "city", label: "עיר", width: 110, render: (l) => l.city ?? "—" },
 ];
 
 const GRID = COLUMNS.map((c) => `${c.width}px`).join(" ");
