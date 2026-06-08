@@ -57,9 +57,11 @@ export function FilterBar({
         className="flex w-full items-center justify-between gap-3 px-4 py-3 text-start"
       >
         <span className="flex items-center gap-2 text-sm font-medium text-zinc-700">
-          סינון
-          <span className="inline-block w-4 text-center text-base font-bold text-zinc-500">
-            {open ? "−" : "+"}
+          <span className="flex items-center gap-1">
+            <span className="inline-block w-4 text-center text-base font-bold leading-none">
+              {open ? "−" : "+"}
+            </span>
+            סינון
           </span>
           {activeCount > 0 && (
             <span className="rounded-full bg-zinc-800 px-2 py-0.5 text-xs text-white">
