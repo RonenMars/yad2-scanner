@@ -1,4 +1,5 @@
 import { FEATURE_COLUMNS, type AmenityKey } from "@/lib/features";
+import { isListingStatus } from "@/lib/listing-status";
 import type {
   ListingFilters,
   ListingSort,
@@ -55,6 +56,12 @@ export function parseListingFilters(sp: URLSearchParams): ListingFilters {
     .filter((s): s is AmenityKey => AMENITY_KEYS.has(s));
   if (amenities.length) filters.amenities = amenities;
 
+  const status = (sp.get("status") ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(isListingStatus);
+  if (status.length) filters.status = status;
+
   return filters;
 }
 
@@ -95,6 +102,7 @@ export function buildListingParams(
   if (filters.maxSqm != null) sp.set("maxSqm", String(filters.maxSqm));
   if (filters.mamad) sp.set("mamad", "1");
   if (filters.amenities?.length) sp.set("amenities", filters.amenities.join(","));
+  if (filters.status?.length) sp.set("status", filters.status.join(","));
   if (sort) {
     sp.set("sort", sort.field);
     sp.set("dir", sort.dir);

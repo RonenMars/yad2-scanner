@@ -4,6 +4,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import Link from "next/link";
 import { useEffect, useRef, type ReactNode } from "react";
 
+import { StatusCell } from "@/components/listings/status-cell";
 import {
   formatNumber,
   formatPrice,
@@ -24,6 +25,12 @@ interface Column {
 
 // Order is right-to-left (first entry = rightmost column under dir="rtl").
 const COLUMNS: Column[] = [
+  {
+    key: "status",
+    label: "סטטוס",
+    width: 180,
+    render: (l) => <StatusCell listing={l} />,
+  },
   {
     key: "propertyType",
     label: "סוג",

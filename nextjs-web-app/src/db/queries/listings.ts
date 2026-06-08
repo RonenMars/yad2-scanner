@@ -14,11 +14,14 @@ import {
 
 import { db } from "@/db/client";
 import { listings } from "@/db/schema";
+import { listingUserMeta } from "@/db/schema.app";
 import { buildFilterConditions } from "@/db/queries/filters";
 import { featureFlags, hasFeature, MAMAD_SYNONYMS } from "@/lib/features";
+import { toListingStatus } from "@/lib/listing-status";
 import type {
   Listing,
   ListingRecord,
+  ListingUserMetaRecord,
   ListingsPage,
   ListingsQuery,
   PriceSnapshot,
@@ -67,15 +70,27 @@ function safeJson(s: string): unknown {
   }
 }
 
-function toListing(row: ListingRecord): Listing {
-  const features = parseFeatures(row.features);
-  const { features: _f, priceHistory: _p, ...rest } = row;
+/** A joined row: the listing plus its (nullable) web-owned tracking meta. */
+type JoinedRow = {
+  listings: ListingRecord;
+  listing_user_meta: ListingUserMetaRecord | null;
+};
+
+function toListing(row: JoinedRow): Listing {
+  const { listings: l, listing_user_meta: m } = row;
+  const features = parseFeatures(l.features);
+  const { features: _f, priceHistory: _p, ...rest } = l;
   return {
     ...rest,
     features,
-    priceHistory: parsePriceHistory(row.priceHistory),
+    priceHistory: parsePriceHistory(l.priceHistory),
     amenities: featureFlags(features),
     hasMamad: hasFeature(features, MAMAD_SYNONYMS),
+    // Web-owned tracking meta (absent row → defaults).
+    status: toListingStatus(m?.status),
+    comment: m?.comment ?? null,
+    followUpAt: m?.followUpAt ?? null,
+    metaUpdatedAt: m?.updatedAt ?? null,
   };
 }
 
@@ -144,6 +159,10 @@ export async function getListings(
   const rows = await db
     .select()
     .from(listings)
+    .leftJoin(
+      listingUserMeta,
+      eq(listings.listingId, listingUserMeta.listingId),
+    )
     .where(where)
     .orderBy(nullsLast, tiebreak)
     .limit(limit + 1);
@@ -152,7 +171,9 @@ export async function getListings(
   const page = hasMore ? rows.slice(0, limit) : rows;
   const last = page.at(-1);
   const nextCursor =
-    hasMore && last ? encodeCursor(sortValueOf(last, field), last.id) : null;
+    hasMore && last
+      ? encodeCursor(sortValueOf(last.listings, field), last.listings.id)
+      : null;
 
   return { items: page.map(toListing), nextCursor };
 }
@@ -164,6 +185,10 @@ export async function getListingByListingId(
   const rows = await db
     .select()
     .from(listings)
+    .leftJoin(
+      listingUserMeta,
+      eq(listings.listingId, listingUserMeta.listingId),
+    )
     .where(eq(listings.listingId, listingId))
     .limit(1);
   return rows[0] ? toListing(rows[0]) : null;

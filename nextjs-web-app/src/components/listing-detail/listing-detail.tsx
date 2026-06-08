@@ -1,4 +1,5 @@
 import { FeatureChips } from "@/components/listing-detail/feature-chips";
+import { ListingMetaEditor } from "@/components/listing-detail/listing-meta-editor";
 import { PriceSparkline } from "@/components/listing-detail/price-sparkline";
 import {
   formatNumber,
@@ -83,6 +84,8 @@ export function ListingDetail({ listing }: { listing: Listing }) {
           </a>
         )}
       </div>
+
+      <ListingMetaEditor listing={listing} />
 
       <section className="space-y-2">
         <h3 className="text-sm font-semibold text-zinc-700">מאפיינים</h3>

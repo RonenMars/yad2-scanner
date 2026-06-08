@@ -1,11 +1,26 @@
 import type { InferSelectModel } from "drizzle-orm";
 
 import type { listings, dailySummaries } from "@/db/schema";
+import type { listingUserMeta } from "@/db/schema.app";
 import type { AmenityKey } from "@/lib/features";
+import type { ListingStatus } from "@/lib/listing-status";
 
 /** Raw row types as introspected from the (read-only) scraper schema. */
 export type ListingRecord = InferSelectModel<typeof listings>;
 export type DailySummaryRecord = InferSelectModel<typeof dailySummaries>;
+
+/** Web-owned per-listing tracking metadata (see `db/schema.app.ts`). */
+export type ListingUserMetaRecord = InferSelectModel<typeof listingUserMeta>;
+
+/** Just the user-editable tracking fields, hydrated onto every `Listing`. */
+export interface ListingMeta {
+  status: ListingStatus;
+  comment: string | null;
+  /** ISO-ish datetime string (date+time) for time-sensitive statuses. */
+  followUpAt: string | null;
+  /** When the meta was last saved; null if never edited. */
+  metaUpdatedAt: string | null;
+}
 
 /** One entry in `listings.price_history` (a JSONB array of snapshots). */
 export interface PriceSnapshot {
@@ -13,13 +28,14 @@ export interface PriceSnapshot {
   price: number | null;
 }
 
-/** A listing with JSONB fields parsed and amenity facets derived in JS. */
-export type Listing = Omit<ListingRecord, "features" | "priceHistory"> & {
-  features: string[];
-  priceHistory: PriceSnapshot[];
-  amenities: Record<AmenityKey, boolean>;
-  hasMamad: boolean;
-};
+/** A listing with JSONB fields parsed, amenity facets derived, and user meta. */
+export type Listing = Omit<ListingRecord, "features" | "priceHistory"> &
+  ListingMeta & {
+    features: string[];
+    priceHistory: PriceSnapshot[];
+    amenities: Record<AmenityKey, boolean>;
+    hasMamad: boolean;
+  };
 
 /** Slim listing reference stored in `daily_summaries.{top_listings,price_drops}`. */
 export interface SummaryListing {
@@ -62,6 +78,8 @@ export interface ListingFilters {
   mamad?: boolean;
   /** Additional required amenities (AND-combined with each other and ממ"ד). */
   amenities?: AmenityKey[];
+  /** Restrict to listings with any of these tracking statuses. */
+  status?: ListingStatus[];
 }
 
 export interface ListingsQuery {

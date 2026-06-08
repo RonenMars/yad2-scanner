@@ -35,3 +35,29 @@ export function formatRooms(rooms: number | null | undefined): string {
 export function formatSqm(sqm: number | null | undefined): string {
   return sqm == null ? "—" : `${decimal.format(sqm)} מ״ר`;
 }
+
+const dateTime = new Intl.DateTimeFormat("he-IL", {
+  day: "numeric",
+  month: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
+/**
+ * A stored follow-up timestamp ("YYYY-MM-DD HH:mm:ss") rendered for display,
+ * e.g. "10.6, 18:00"; "" when absent. Treated as wall-clock local time.
+ */
+export function formatFollowUp(value: string | null | undefined): string {
+  if (!value) return "";
+  const d = new Date(value.replace(" ", "T"));
+  return Number.isNaN(d.getTime()) ? "" : dateTime.format(d);
+}
+
+/**
+ * Normalize a stored timestamp to a `<input type="datetime-local">` value
+ * (`YYYY-MM-DDTHH:mm`); "" when absent.
+ */
+export function toDateTimeLocal(value: string | null | undefined): string {
+  if (!value) return "";
+  return value.replace(" ", "T").slice(0, 16);
+}

@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { FEATURE_COLUMNS, type AmenityKey } from "@/lib/features";
+import { STATUS_OPTIONS, type ListingStatus } from "@/lib/listing-status";
 import type { FilterFacets, ListingFilters } from "@/lib/types";
 
 const AMENITY_CHIPS = FEATURE_COLUMNS.filter((c) => c.key !== "mamad");
@@ -30,6 +31,12 @@ export function FilterBar({
     patch({ amenities: set.size ? [...set] : undefined });
   };
 
+  const toggleStatus = (value: ListingStatus) => {
+    const set = new Set(filters.status ?? []);
+    set.has(value) ? set.delete(value) : set.add(value);
+    patch({ status: set.size ? [...set] : undefined });
+  };
+
   const clear = () => onChange({});
   const activeCount =
     [
@@ -43,7 +50,9 @@ export function FilterBar({
       filters.minSqm,
       filters.maxSqm,
       filters.mamad || undefined,
-    ].filter((v) => v != null).length + (filters.amenities?.length ?? 0);
+    ].filter((v) => v != null).length +
+    (filters.amenities?.length ?? 0) +
+    (filters.status?.length ?? 0);
   const active = activeCount > 0;
 
   const [open, setOpen] = useState(false);
@@ -180,6 +189,27 @@ export function FilterBar({
             </button>
           );
         })}
+          </div>
+
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <span className="text-xs text-zinc-500">סטטוס מעקב:</span>
+            {STATUS_OPTIONS.map((o) => {
+              const on = filters.status?.includes(o.value) ?? false;
+              return (
+                <button
+                  key={o.value}
+                  type="button"
+                  onClick={() => toggleStatus(o.value)}
+                  className={`rounded-full border px-3 py-1 text-xs transition-colors ${
+                    on
+                      ? `${o.chipClass} ring-1 ring-zinc-400`
+                      : "border-zinc-300 bg-white text-zinc-600 hover:border-zinc-400"
+                  }`}
+                >
+                  {o.label}
+                </button>
+              );
+            })}
           </div>
         </div>
       )}

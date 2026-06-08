@@ -1,8 +1,23 @@
-import { and, eq, gte, isNotNull, lte, max, min, sql, type SQL } from "drizzle-orm";
+import {
+  and,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+  max,
+  min,
+  or,
+  sql,
+  type SQL,
+} from "drizzle-orm";
 
 import { db } from "@/db/client";
 import { listings } from "@/db/schema";
+import { listingUserMeta } from "@/db/schema.app";
 import { MAMAD_SYNONYMS, synonymsFor } from "@/lib/features";
+import { DEFAULT_STATUS } from "@/lib/listing-status";
 import type { FilterFacets, ListingFilters } from "@/lib/types";
 
 /**
@@ -39,6 +54,17 @@ export function buildFilterConditions(filters: ListingFilters): SQL[] {
   for (const key of filters.amenities ?? []) {
     const syns = synonymsFor(key);
     if (syns.length) conds.push(amenityMatch(syns));
+  }
+
+  if (filters.status?.length) {
+    const inList = inArray(listingUserMeta.status, filters.status);
+    // A listing with no meta row is treated as the default status, so when
+    // that status is selected we must also match the NULL (unjoined) rows.
+    conds.push(
+      filters.status.includes(DEFAULT_STATUS)
+        ? (or(inList, isNull(listingUserMeta.status)) as SQL)
+        : inList,
+    );
   }
 
   return conds;
