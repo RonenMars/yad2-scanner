@@ -4,12 +4,14 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import Link from "next/link";
 import { useEffect, useRef, type ReactNode } from "react";
 
+import { MetaPopover } from "@/components/listings/meta-popover";
 import { StatusCell } from "@/components/listings/status-cell";
 import {
   formatNumber,
   formatPrice,
   formatRooms,
 } from "@/lib/format";
+import { formatCommentDate } from "@/lib/format-comment-date";
 import type { Listing, ListingSort, SortField } from "@/lib/types";
 
 const ROW_HEIGHT = 52;
@@ -20,17 +22,13 @@ interface Column {
   width: number;
   field?: SortField;
   align?: "start" | "end" | "center";
+  /** Override the body-cell wrapper classes (default: `truncate px-3 …align`). */
+  cell?: string;
   render: (l: Listing) => ReactNode;
 }
 
 // Order is right-to-left (first entry = rightmost column under dir="rtl").
 const COLUMNS: Column[] = [
-  {
-    key: "status",
-    label: "סטטוס",
-    width: 180,
-    render: (l) => <StatusCell listing={l} />,
-  },
   {
     key: "propertyType",
     label: "סוג",
@@ -88,6 +86,52 @@ const COLUMNS: Column[] = [
     render: (l) => (
       <span className="font-semibold tabular-nums">{formatPrice(l.price)}</span>
     ),
+  },
+  {
+    key: "status",
+    label: "סטטוס",
+    width: 180,
+    render: (l) => <StatusCell listing={l} />,
+  },
+  {
+    key: "comment",
+    label: "הערות",
+    width: 200,
+    // No wrapper padding/centering: the trigger below stretches edge-to-edge so
+    // a click anywhere in the cell opens the popover.
+    cell: "flex self-stretch overflow-hidden",
+    render: (l) => {
+      const last = l.comments.at(-1);
+      return (
+        <MetaPopover
+          listing={l}
+          ariaLabel="הערות"
+          // Fills the whole cell so a click anywhere (not just on the text/icon)
+          // opens the popover.
+          className="flex h-full w-full cursor-pointer flex-col justify-center gap-0.5 overflow-hidden px-3 text-start hover:bg-zinc-50"
+        >
+          {last ? (
+            <>
+              <span className="flex items-center gap-1">
+                <span className="min-w-0 flex-1 truncate">{last.body}</span>
+                {l.comments.length > 1 && (
+                  <span className="shrink-0 text-xs text-zinc-400">
+                    ({l.comments.length})
+                  </span>
+                )}
+              </span>
+              <span className="truncate text-[10px] text-zinc-400">
+                {formatCommentDate(last.createdAt)}
+              </span>
+            </>
+          ) : (
+            <span className="text-base text-zinc-300" aria-label="הוסף הערה">
+              💬
+            </span>
+          )}
+        </MetaPopover>
+      );
+    },
   },
   { key: "city", label: "עיר", width: 110, render: (l) => l.city ?? "—" },
 ];
@@ -198,7 +242,9 @@ export function VirtualTable({
                       {COLUMNS.map((c) => (
                         <div
                           key={c.key}
-                          className={`truncate px-3 ${alignClass(c.align)}`}
+                          className={
+                            c.cell ?? `truncate px-3 ${alignClass(c.align)}`
+                          }
                         >
                           {c.render(l)}
                         </div>

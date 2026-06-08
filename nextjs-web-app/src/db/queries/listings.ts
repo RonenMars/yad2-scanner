@@ -20,6 +20,7 @@ import { featureFlags, hasFeature, MAMAD_SYNONYMS } from "@/lib/features";
 import { toListingStatus } from "@/lib/listing-status";
 import type {
   Listing,
+  ListingComment,
   ListingRecord,
   ListingUserMetaRecord,
   ListingsPage,
@@ -76,6 +77,20 @@ type JoinedRow = {
   listing_user_meta: ListingUserMetaRecord | null;
 };
 
+/**
+ * The comment thread for a meta row. Falls back to wrapping the legacy single
+ * `comment` column when the new `comments` array is empty, so rows written
+ * before the migration still surface their note.
+ */
+function hydrateComments(m: ListingUserMetaRecord | null): ListingComment[] {
+  const comments = (m?.comments as ListingComment[] | undefined) ?? [];
+  if (comments.length > 0) return comments;
+  if (m?.comment) {
+    return [{ id: "legacy", body: m.comment, createdAt: m.updatedAt ?? "" }];
+  }
+  return [];
+}
+
 function toListing(row: JoinedRow): Listing {
   const { listings: l, listing_user_meta: m } = row;
   const features = parseFeatures(l.features);
@@ -88,7 +103,7 @@ function toListing(row: JoinedRow): Listing {
     hasMamad: hasFeature(features, MAMAD_SYNONYMS),
     // Web-owned tracking meta (absent row → defaults).
     status: toListingStatus(m?.status),
-    comment: m?.comment ?? null,
+    comments: hydrateComments(m),
     followUpAt: m?.followUpAt ?? null,
     metaUpdatedAt: m?.updatedAt ?? null,
   };

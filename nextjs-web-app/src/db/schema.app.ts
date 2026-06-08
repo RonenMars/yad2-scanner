@@ -1,5 +1,12 @@
-import { pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { jsonb, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
+
+/**
+ * One entry in `listing_user_meta.comments`. Kept structurally in sync with the
+ * `ListingComment` interface in `@/lib/types` (declared inline here to avoid a
+ * circular import — types.ts imports this table).
+ */
+type CommentRow = { id: string; body: string; createdAt: string };
 
 /**
  * Web-owned per-listing tracking metadata.
@@ -15,7 +22,13 @@ import { sql } from "drizzle-orm";
 export const listingUserMeta = pgTable("listing_user_meta", {
   listingId: text("listing_id").primaryKey().notNull(),
   status: text().notNull().default("pending"),
+  /** Legacy single comment — superseded by `comments`, retained for back-compat. */
   comment: text(),
+  /** Append-only thread of timestamped comments (newest appended last). */
+  comments: jsonb()
+    .$type<CommentRow[]>()
+    .notNull()
+    .default(sql`'[]'::jsonb`),
   followUpAt: timestamp("follow_up_at", { mode: "string" }),
   updatedAt: timestamp("updated_at", { mode: "string" })
     .notNull()

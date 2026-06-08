@@ -2,36 +2,30 @@
 
 import { useState } from "react";
 
-import {
-  CommentField,
-  FollowUpField,
-  StatusField,
-} from "@/components/listings/meta-fields";
+import { CommentThread } from "@/components/listings/comment-thread";
+import { FollowUpField, StatusField } from "@/components/listings/meta-fields";
 import { useMetaSaver } from "@/components/listings/use-meta-saver";
 import { toDateTimeLocal } from "@/lib/format";
 import { DATE_SENSITIVE, type ListingStatus } from "@/lib/listing-status";
 import type { Listing } from "@/lib/types";
 
-/** Full status / comment / follow-up editor shown inside the listing drawer. */
+/** Status / follow-up / comments editor shown inside the listing drawer. */
 export function ListingMetaEditor({ listing }: { listing: Listing }) {
   const { save, pending, error } = useMetaSaver();
 
   const [status, setStatus] = useState<ListingStatus>(listing.status);
-  const [comment, setComment] = useState(listing.comment ?? "");
   const [followUp, setFollowUp] = useState(toDateTimeLocal(listing.followUpAt));
   const [saved, setSaved] = useState(false);
   // Last-saved snapshot. The drawer's `listing` prop is server-rendered and
   // won't update after a save, so dirty/saved state tracks this local baseline.
   const [baseline, setBaseline] = useState({
     status: listing.status,
-    comment: listing.comment ?? "",
     followUp: toDateTimeLocal(listing.followUpAt),
   });
 
   const showDate = DATE_SENSITIVE.has(status);
   const dirty =
     status !== baseline.status ||
-    (comment.trim() || null) !== (baseline.comment.trim() || null) ||
     (showDate ? followUp : "") !==
       (DATE_SENSITIVE.has(baseline.status) ? baseline.followUp : "");
 
@@ -43,11 +37,10 @@ export function ListingMetaEditor({ listing }: { listing: Listing }) {
     const result = await save({
       listingId,
       status,
-      comment: comment.trim() || null,
       followUpAt: showDate ? followUp || null : null,
     });
     if (result) {
-      setBaseline({ status, comment, followUp: showDate ? followUp : "" });
+      setBaseline({ status, followUp: showDate ? followUp : "" });
       setSaved(true);
     }
   };
@@ -74,14 +67,6 @@ export function ListingMetaEditor({ listing }: { listing: Listing }) {
         />
       )}
 
-      <CommentField
-        value={comment}
-        onChange={(v) => {
-          setComment(v);
-          setSaved(false);
-        }}
-      />
-
       <div className="flex items-center gap-3">
         <button
           type="button"
@@ -95,6 +80,11 @@ export function ListingMetaEditor({ listing }: { listing: Listing }) {
         {saved && !error && !dirty && (
           <span className="text-xs text-emerald-600">נשמר ✓</span>
         )}
+      </div>
+
+      <div className="space-y-1">
+        <h4 className="text-xs font-medium text-zinc-500">הערות</h4>
+        <CommentThread listing={listing} />
       </div>
     </section>
   );

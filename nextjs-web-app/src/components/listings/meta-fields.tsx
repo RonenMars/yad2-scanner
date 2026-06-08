@@ -64,23 +64,3 @@ export function FollowUpField({
   );
 }
 
-export function CommentField({
-  value,
-  onChange,
-}: {
-  value: string;
-  onChange: (v: string) => void;
-}) {
-  return (
-    <label className={LABEL}>
-      הערות
-      <textarea
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        rows={3}
-        placeholder="הוסף הערה…"
-        className={`resize-y ${CONTROL}`}
-      />
-    </label>
-  );
-}

@@ -12,10 +12,19 @@ export type DailySummaryRecord = InferSelectModel<typeof dailySummaries>;
 /** Web-owned per-listing tracking metadata (see `db/schema.app.ts`). */
 export type ListingUserMetaRecord = InferSelectModel<typeof listingUserMeta>;
 
+/** One timestamped comment in a listing's thread. */
+export interface ListingComment {
+  id: string;
+  body: string;
+  /** ISO timestamp set server-side when the comment is added. */
+  createdAt: string;
+}
+
 /** Just the user-editable tracking fields, hydrated onto every `Listing`. */
 export interface ListingMeta {
   status: ListingStatus;
-  comment: string | null;
+  /** Append-only thread of comments, oldest → newest. */
+  comments: ListingComment[];
   /** ISO-ish datetime string (date+time) for time-sensitive statuses. */
   followUpAt: string | null;
   /** When the meta was last saved; null if never edited. */
