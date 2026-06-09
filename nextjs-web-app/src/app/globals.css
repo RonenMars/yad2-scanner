@@ -36,6 +36,11 @@
   --font-mono: var(--font-geist-mono);
 }
 
+@keyframes progress-slide {
+  0%   { transform: translateX(-100%); }
+  100% { transform: translateX(400%); }
+}
+
 html {
   scrollbar-gutter: stable;
 }

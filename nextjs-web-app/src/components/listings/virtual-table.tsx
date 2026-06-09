@@ -399,10 +399,10 @@ export function VirtualTable({
 			ref={containerRef}
 			className="relative overflow-hidden rounded-lg border border-border bg-surface shadow-sm"
 		>
-			{/* Subtle sliding bar while re-fetching (sort/filter change); old data stays visible */}
+			{/* Sliding indeterminate bar while re-fetching (sort/filter change) */}
 			{isFetching && !isFetchingNextPage && (
-				<div className="absolute inset-x-0 top-0 z-10 h-0.5 overflow-hidden bg-border">
-					<div className="h-full w-1/2 animate-pulse bg-accent" />
+				<div className="absolute inset-x-0 top-0 z-10 h-0.5 overflow-hidden">
+					<div className="h-full w-1/4 bg-accent [animation:progress-slide_1.2s_linear_infinite]" />
 				</div>
 			)}
 
