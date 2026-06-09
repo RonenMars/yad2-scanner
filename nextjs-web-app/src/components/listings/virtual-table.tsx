@@ -25,6 +25,41 @@ import {
 import { HE } from "@/locales/he";
 import type { Listing, ListingSort, SortField } from "@/lib/types";
 
+// ─── Sort/filter progress bar ────────────────────────────────────────────────
+const FILL_MS = 500;
+
+function SortProgressBar({ active }: { active: boolean }) {
+	const [run, setRun] = useState(0);
+	const [show, setShow] = useState(false);
+	const startRef = useRef(0);
+
+	useEffect(() => {
+		if (active) {
+			startRef.current = Date.now();
+			setRun((r) => r + 1);
+			setShow(true);
+			return;
+		}
+		// Wait out any remaining animation time so the bar always plays fully.
+		const elapsed = Date.now() - startRef.current;
+		const remaining = Math.max(0, FILL_MS - elapsed);
+		const t = setTimeout(() => setShow(false), remaining);
+		return () => clearTimeout(t);
+	}, [active]);
+
+	if (!show) return null;
+
+	return (
+		<div className="absolute inset-x-0 top-0 z-10 h-0.5">
+			<div
+				key={run}
+				className="h-full w-full origin-left bg-accent"
+				style={{ animation: `progress-fill ${FILL_MS}ms ease-out forwards` }}
+			/>
+		</div>
+	);
+}
+
 // ─── TanStack Table column meta augmentation ─────────────────────────────────
 declare module "@tanstack/react-table" {
 	// eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -399,12 +434,7 @@ export function VirtualTable({
 			ref={containerRef}
 			className="relative overflow-hidden rounded-lg border border-border bg-surface shadow-sm"
 		>
-			{/* Sliding indeterminate bar while re-fetching (sort/filter change) */}
-			{isFetching && !isFetchingNextPage && (
-				<div className="absolute inset-x-0 top-0 z-10 h-0.5 overflow-hidden">
-					<div className="h-full w-1/4 bg-accent [animation:progress-slide_1.2s_linear_infinite]" />
-				</div>
-			)}
+			<SortProgressBar active={isFetching && !isFetchingNextPage} />
 
 			<div className="overflow-x-auto">
 				<div style={{ minWidth }}>
