@@ -327,6 +327,15 @@ export function VirtualTable({
 	const sortingState = toSortingState(sort);
 	const [expandedId, setExpandedId] = useState<string | null>(null);
 
+	// Collapse any open accordion when the dataset changes (sort / filter).
+	// Without this, the virtualizer retains the old row's measured height at
+	// the new position, causing rows to visually overlap.
+	const prevItemsRef = useRef(items);
+	if (prevItemsRef.current !== items) {
+		prevItemsRef.current = items;
+		if (expandedId !== null) setExpandedId(null);
+	}
+
 	const openModal = (listingId: string) => {
 		const sp = new URLSearchParams(window.location.search);
 		sp.set("modal", listingId);
