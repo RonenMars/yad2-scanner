@@ -1,46 +1,47 @@
 @import "tailwindcss";
+@config "../../tailwind.config.js";
 
 :root {
-  --background:     #080c14;
-  --surface:        #0f1623;
-  --surface-raised: #162032;
-  --border:         #1e2d40;
-  --border-strong:  #253550;
-  --foreground:     #e2e8f0;
-  --muted:          #7f92ab;
-  --faint:          #3d5268;
-  --accent:         #3b82f6;
-  --accent-hover:   #2563eb;
-  --accent-fg:      #ffffff;
-  --success:        #22c55e;
-  --danger:         #ef4444;
-  --warning:        #f59e0b;
+	--background: #080c14;
+	--surface: #0f1623;
+	--surface-raised: #162032;
+	--border: #1e2d40;
+	--border-strong: #253550;
+	--foreground: #e2e8f0;
+	--muted: #7f92ab;
+	--faint: #3d5268;
+	--accent: #3b82f6;
+	--accent-hover: #2563eb;
+	--accent-fg: #ffffff;
+	--success: #22c55e;
+	--danger: #ef4444;
+	--warning: #f59e0b;
 }
 
 @theme inline {
-  --color-background:     var(--background);
-  --color-surface:        var(--surface);
-  --color-surface-raised: var(--surface-raised);
-  --color-border:         var(--border);
-  --color-border-strong:  var(--border-strong);
-  --color-foreground:     var(--foreground);
-  --color-muted:          var(--muted);
-  --color-faint:          var(--faint);
-  --color-accent:         var(--accent);
-  --color-accent-hover:   var(--accent-hover);
-  --color-accent-fg:      var(--accent-fg);
-  --color-success:        var(--success);
-  --color-danger:         var(--danger);
-  --color-warning:        var(--warning);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+	--color-background: var(--background);
+	--color-surface: var(--surface);
+	--color-surface-raised: var(--surface-raised);
+	--color-border: var(--border);
+	--color-border-strong: var(--border-strong);
+	--color-foreground: var(--foreground);
+	--color-muted: var(--muted);
+	--color-faint: var(--faint);
+	--color-accent: var(--accent);
+	--color-accent-hover: var(--accent-hover);
+	--color-accent-fg: var(--accent-fg);
+	--color-success: var(--success);
+	--color-danger: var(--danger);
+	--color-warning: var(--warning);
+	--font-sans: var(--font-geist-sans);
+	--font-mono: var(--font-geist-mono);
 }
 
 html {
-  scrollbar-gutter: stable;
+	scrollbar-gutter: stable;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
+	background: var(--background);
+	color: var(--foreground);
 }
