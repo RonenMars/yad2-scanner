@@ -1,9 +1,13 @@
 # Yad2 Rental Scanner — Linux cron schedule (the equivalent of task.xml).
 #
-# Mirrors the Windows job: every 3h (00,03,06,09,12,15,18,21) PLUS a dedicated
-# 08:30 run. Edit the absolute paths to your checkout first, then install with:
+# Mirrors the Windows job: every 3h (00,03,06,09,12,15,18,21) PLUS dedicated
+# 08:30 (morning flush after quiet) and 23:00 (last awake run before quiet).
+# Edit the absolute paths to your checkout first, then install with:
 #     crontab crontab.example        # replaces your crontab with this file, or
-#     crontab -e                     # and paste the two job lines in by hand
+#     crontab -e                     # and paste the three job lines in by hand
+#
+# Quiet hours: 23:30–08:30 Asia/Jerusalem. Runs in that window save listings
+# but suppress all notifications; the 08:30 run flushes the overnight backlog.
 #
 # CRON_TZ pins the schedule to Israel time (Vixie/ISC cron supports it); the
 # app's quiet-hours logic is internal and always uses Asia/Jerusalem regardless.
@@ -22,3 +26,4 @@
 CRON_TZ=Asia/Jerusalem
 0  0,3,6,9,12,15,18,21 * * *  cd /home/you/dev/yad2-scanner && .venv/bin/python scan.py >> scan.error.log 2>&1
 30 8                   * * *  cd /home/you/dev/yad2-scanner && .venv/bin/python scan.py >> scan.error.log 2>&1
+0  23                  * * *  cd /home/you/dev/yad2-scanner && .venv/bin/python scan.py >> scan.error.log 2>&1

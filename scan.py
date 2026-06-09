@@ -14,7 +14,7 @@ CLI flag precedence (highest first; apply ONE, ignore the rest):
   --now     : full run; ignore quiet hours and all time gates.
   (none)    : full run; honor quiet hours and time gates.
 
-Quiet hours: 22:00–08:30 Asia/Jerusalem. During quiet hours we scrape + save
+Quiet hours: 23:30–08:30 Asia/Jerusalem. During quiet hours we scrape + save
 but suppress ALL notifications (including block alerts). The first non-quiet
 run then flushes everything accumulated via the notified_at IS NULL rule.
 """
@@ -85,7 +85,7 @@ def now_il() -> datetime:
 
 def is_quiet(now: datetime | None = None) -> bool:
     now = now or now_il()
-    return now.hour >= 22 or now.hour < 8 or (now.hour == 8 and now.minute < 30)
+    return (now.hour == 23 and now.minute >= 30) or now.hour < 8 or (now.hour == 8 and now.minute < 30)
 
 
 def is_summary_time(now: datetime | None = None) -> bool:

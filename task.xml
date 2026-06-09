@@ -3,7 +3,10 @@
   Yad2 Rental Scanner — Windows Task Scheduler definition.
 
   Triggers: every 3 hours (00,03,06,09,12,15,18,21) via a daily trigger that
-  repeats every PT3H across a full day, PLUS a dedicated 08:30 trigger.
+  repeats every PT3H across a full day, PLUS dedicated 08:30 and 23:00 triggers.
+
+  Quiet hours: 23:30–08:30 (Asia/Jerusalem). Runs inside quiet hours save
+  listings but suppress all notifications; the 08:30 run flushes them.
 
   Catch-up (the Windows equivalent of systemd Persistent):
     StartWhenAvailable = true  -> runs a missed trigger as soon as the PC wakes.
@@ -22,7 +25,7 @@
 -->
 <Task version="1.4" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo>
-    <Description>Yad2 rental scanner — scrape every 3h + 08:30, alert on new matching listings.</Description>
+    <Description>Yad2 rental scanner — scrape every 3h + 08:30 + 23:00, quiet 23:30–08:30.</Description>
     <URI>\Yad2 Scanner</URI>
   </RegistrationInfo>
   <Triggers>
@@ -39,9 +42,17 @@
         <StopAtDurationEnd>false</StopAtDurationEnd>
       </Repetition>
     </CalendarTrigger>
-    <!-- Dedicated 08:30 morning trigger -->
+    <!-- Dedicated 08:30 morning trigger — flushes overnight quiet-hours listings -->
     <CalendarTrigger>
       <StartBoundary>2026-01-01T08:30:00</StartBoundary>
+      <Enabled>true</Enabled>
+      <ScheduleByDay>
+        <DaysInterval>1</DaysInterval>
+      </ScheduleByDay>
+    </CalendarTrigger>
+    <!-- Dedicated 23:00 trigger — last awake run before quiet starts at 23:30 -->
+    <CalendarTrigger>
+      <StartBoundary>2026-01-01T23:00:00</StartBoundary>
       <Enabled>true</Enabled>
       <ScheduleByDay>
         <DaysInterval>1</DaysInterval>
