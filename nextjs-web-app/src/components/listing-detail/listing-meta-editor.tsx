@@ -50,6 +50,11 @@ export function ListingMetaEditor({ listing }: { listing: Listing }) {
     <section className="space-y-3 rounded-lg border border-zinc-200 bg-zinc-50/60 p-4">
       <h3 className="text-sm font-semibold text-zinc-700">{HE.meta.tracking}</h3>
 
+      <div className="space-y-1">
+        <h4 className="text-xs font-medium text-zinc-500">{HE.meta.notes}</h4>
+        <CommentThread listing={listing} autoFocus={listing.comments.length === 0} />
+      </div>
+
       <StatusField
         value={status}
         onChange={(v) => {
@@ -81,11 +86,6 @@ export function ListingMetaEditor({ listing }: { listing: Listing }) {
         {saved && !error && !dirty && (
           <span className="text-xs text-emerald-600">{HE.meta.saved}</span>
         )}
-      </div>
-
-      <div className="space-y-1">
-        <h4 className="text-xs font-medium text-zinc-500">{HE.meta.notes}</h4>
-        <CommentThread listing={listing} />
       </div>
     </section>
   );

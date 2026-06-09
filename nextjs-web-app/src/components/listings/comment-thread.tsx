@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useMetaSaver } from "@/components/listings/use-meta-saver";
 import { formatCommentDate } from "@/lib/format-comment-date";
@@ -14,9 +14,20 @@ import type { Listing } from "@/lib/types";
  * `listing.comments` reflects the latest on the next render. Shared by the
  * table's inline popover and the drawer editor.
  */
-export function CommentThread({ listing }: { listing: Listing }) {
+export function CommentThread({
+  listing,
+  autoFocus,
+}: {
+  listing: Listing;
+  autoFocus?: boolean;
+}) {
   const { addComment, removeComment, pending, error } = useMetaSaver();
   const [draft, setDraft] = useState("");
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    if (autoFocus) textareaRef.current?.focus();
+  }, [autoFocus]);
 
   const listingId = listing.listingId;
   if (!listingId) return null;
@@ -35,6 +46,7 @@ export function CommentThread({ listing }: { listing: Listing }) {
     <div className="space-y-2">
       <div className="flex flex-col gap-1">
         <textarea
+          ref={textareaRef}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           rows={2}

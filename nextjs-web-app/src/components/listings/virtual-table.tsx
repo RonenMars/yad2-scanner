@@ -113,14 +113,20 @@ const COLUMNS: ColumnDef<Listing, any>[] = [
     enableSorting: false,
     cell: (info) => {
       const l = info.row.original;
-      const preview = l.comments.at(-1)?.body ?? "—";
+      const hasComments = l.comments.length > 0;
+      const preview = l.comments.at(-1)?.body;
       return (
         <MetaPopover
           listing={l}
           ariaLabel={HE.meta.editNote}
-          className="w-full cursor-pointer truncate text-start hover:text-zinc-900"
+          autoFocusInput={!hasComments}
+          className={
+            hasComments
+              ? "w-full cursor-pointer truncate text-start hover:text-zinc-900"
+              : "flex w-full cursor-pointer items-center gap-1 text-start text-zinc-400 hover:text-zinc-600"
+          }
         >
-          {preview}
+          {hasComments ? <>💬 {preview}</> : <>+ {HE.meta.addComment}</>}
         </MetaPopover>
       );
     },
@@ -133,6 +139,18 @@ const COLUMNS: ColumnDef<Listing, any>[] = [
     cell: (info) => info.getValue() ?? "—",
   }),
 ];
+
+// ─── Mobile detection ────────────────────────────────────────────────────────
+function useIsMobile(): boolean {
+  const [isMobile, setIsMobile] = useState(false);
+  useEffect(() => {
+    const update = () => setIsMobile(window.innerWidth < 768);
+    update();
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  }, []);
+  return isMobile;
+}
 
 // ─── Responsive column visibility ────────────────────────────────────────────
 // Desktop ≥1280px : all columns  (~1130 px total)
@@ -190,6 +208,7 @@ function ExpandedRow({ listing, fullHref }: { listing: Listing; fullHref?: strin
   ].filter(Boolean) as string[];
 
   const latestComment = listing.comments.at(-1)?.body;
+  const hasComments = listing.comments.length > 0;
   const followUp = listing.followUpAt;
 
   return (
@@ -200,15 +219,24 @@ function ExpandedRow({ listing, fullHref }: { listing: Listing; fullHref?: strin
       onKeyDown={(e) => e.stopPropagation()}
     >
       {/* Facts row */}
-      <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-zinc-500">
+      <div className="flex items-center gap-x-3 text-xs text-zinc-700">
         {facts.map((f) => (
-          <span key={f}>{f}</span>
+          <span key={f} className="shrink-0">{f}</span>
         ))}
-        {latestComment && (
-          <span className="italic text-zinc-400">💬 {latestComment}</span>
-        )}
+        <MetaPopover
+          listing={listing}
+          ariaLabel={HE.meta.editNote}
+          autoFocusInput={!hasComments}
+          className={
+            hasComments
+              ? "flex-1 truncate text-end italic hover:text-zinc-900"
+              : "flex flex-1 cursor-pointer items-center justify-end gap-1 text-zinc-400 hover:text-zinc-600"
+          }
+        >
+          {hasComments ? <>💬 {latestComment}</> : <>+ {HE.meta.addComment}</>}
+        </MetaPopover>
         {followUp && (
-          <span className="text-zinc-400">📅 {followUp}</span>
+          <span className="shrink-0">📅 {followUp}</span>
         )}
       </div>
 
@@ -217,7 +245,7 @@ function ExpandedRow({ listing, fullHref }: { listing: Listing; fullHref?: strin
         {listing.phone && (
           <a
             href={`tel:${listing.phone}`}
-            className="rounded border border-zinc-200 bg-white px-2 py-1 text-xs text-zinc-700 hover:bg-zinc-100"
+            className="rounded border border-zinc-300 bg-white px-2 py-1 text-xs text-zinc-700 hover:bg-zinc-100"
           >
             📞 {listing.phone}
           </a>
@@ -227,7 +255,7 @@ function ExpandedRow({ listing, fullHref }: { listing: Listing; fullHref?: strin
             href={listing.listingUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="rounded border border-zinc-200 bg-white px-2 py-1 text-xs text-zinc-700 hover:bg-zinc-100"
+            className="rounded border border-zinc-300 bg-white px-2 py-1 text-xs text-zinc-700 hover:bg-zinc-100"
           >
             {HE.detail.viewOnYad2}
           </a>
@@ -237,7 +265,7 @@ function ExpandedRow({ listing, fullHref }: { listing: Listing; fullHref?: strin
             href={listing.mapUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="rounded border border-zinc-200 bg-white px-2 py-1 text-xs text-zinc-700 hover:bg-zinc-100"
+            className="rounded border border-zinc-300 bg-white px-2 py-1 text-xs text-zinc-700 hover:bg-zinc-100"
           >
             {HE.detail.viewMap}
           </a>
@@ -278,6 +306,7 @@ export function VirtualTable({
 }) {
   const parentRef = useRef<HTMLDivElement>(null);
   const columnVisibility = useColumnVisibility();
+  const isMobile = useIsMobile();
   const sortingState = toSortingState(sort);
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
@@ -389,7 +418,35 @@ export function VirtualTable({
                   const toggle = () =>
                     setExpandedId((prev) => (prev === listingId ? null : listingId));
 
-                  return (
+                  const style = {
+                    position: "absolute" as const,
+                    top: 0,
+                    insetInlineStart: 0,
+                    width: "100%",
+                    transform: `translateY(${vi.start}px)`,
+                  };
+
+                  const cells = (
+                    <div
+                      className="grid items-center text-sm text-zinc-700"
+                      style={{ gridTemplateColumns, height: ROW_HEIGHT }}
+                    >
+                      {row.getVisibleCells().map((cell) => (
+                        <div
+                          key={cell.id}
+                          className={`truncate px-3 ${alignClass(
+                            cell.column.columnDef.meta?.align,
+                          )}`}
+                        >
+                          {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                        </div>
+                      ))}
+                    </div>
+                  );
+
+                  // Desktop: navigate to listing page on click (no accordion).
+                  // Mobile: expand/collapse accordion inline.
+                  return isMobile ? (
                     <div
                       key={l.id}
                       data-index={vi.index}
@@ -403,39 +460,26 @@ export function VirtualTable({
                           toggle();
                         }
                       }}
-                      style={{
-                        position: "absolute",
-                        top: 0,
-                        insetInlineStart: 0,
-                        width: "100%",
-                        transform: `translateY(${vi.start}px)`,
-                      }}
+                      style={style}
                       className={`cursor-pointer border-b border-zinc-100 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-zinc-400 ${
                         isExpanded ? "bg-zinc-50" : "hover:bg-zinc-50"
                       }`}
                     >
-                      {/* Fixed-height cells row */}
-                      <div
-                        className="grid items-center text-sm text-zinc-700"
-                        style={{ gridTemplateColumns, height: ROW_HEIGHT }}
-                      >
-                        {row.getVisibleCells().map((cell) => (
-                          <div
-                            key={cell.id}
-                            className={`truncate px-3 ${alignClass(
-                              cell.column.columnDef.meta?.align,
-                            )}`}
-                          >
-                            {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                          </div>
-                        ))}
-                      </div>
-
-                      {/* Expanded detail panel */}
-                      {isExpanded && (
-                        <ExpandedRow listing={l} fullHref={href} />
-                      )}
+                      {cells}
+                      {isExpanded && <ExpandedRow listing={l} fullHref={href} />}
                     </div>
+                  ) : (
+                    <Link
+                      key={l.id}
+                      href={href ?? "#"}
+                      scroll={false}
+                      data-index={vi.index}
+                      ref={virtualizer.measureElement}
+                      style={style}
+                      className="block border-b border-zinc-100 hover:bg-zinc-50"
+                    >
+                      {cells}
+                    </Link>
                   );
                 })}
               </div>

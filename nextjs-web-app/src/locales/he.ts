@@ -54,6 +54,7 @@ export const HE = {
     save: "שמירה",
     saved: "נשמר ✓",
     saveFailed: "שמירה נכשלה",
+    addComment: "הוסף תגובה",
   },
   detail: {
     rooms: "חדרים",
@@ -79,7 +80,7 @@ export const HE = {
     brand: "יד2 · דירות",
     listings: "רשימה",
     dashboard: "סיכום יומי",
-    backToListings: "← חזרה לרשימה",
+    backToListings: "→ חזרה לרשימה",
   },
   drawer: {
     title: "פרטי דירה",
