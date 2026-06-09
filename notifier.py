@@ -162,10 +162,11 @@ def format_listing_tg(x: dict) -> str:
         f"🏢 קומה {x.get('floor')}\n"
         f"🛗 {x.get('elevator') or ''}\n"
         f"✅ {feats}\n"
-        f"🔗 {x.get('listing_url')}"
-        + (f"\n🗺 {x.get('map_url')}" if x.get('map_url') else "")
+        f"🌐 [צפייה בפלטפורמה]({_web_url(x)})\n"
+        f"—————————————\n"
+        f"🔗 [פתח באתר יד2]({x.get('listing_url')})"
+        + (f"\n🗺 [על המפה]({x.get('map_url')})" if x.get('map_url') else "")
         + (f"\n📞 {x.get('phone')}" if x.get('phone') else "")
-        + f"\n🌐 [צפייה בפלטפורמה]({_web_url(x)})"
     )
 
 
@@ -178,9 +179,12 @@ def format_listing_html(x: dict) -> str:
         f"₪{x.get('price')} | {x.get('rooms')} חד' | {x.get('sqm')} מ\"ר | "
         f"קומה {x.get('floor')} | 🛗 {x.get('elevator') or ''}<br>"
         f"<span style='color:#555'>{feats}</span><br>"
-        f"<a href='{x.get('listing_url')}'>🔗 יד2</a> &nbsp;|&nbsp; "
-        f"<a href='{_web_url(x)}'>🌐 צפייה בפלטפורמה</a>"
-        f"</td></tr>"
+        f"<a href='{_web_url(x)}'>🌐 צפייה בפלטפורמה</a><br>"
+        f"<hr style='border:none;border-top:1px solid #ddd;margin:6px 0'>"
+        f"<a href='{x.get('listing_url')}'>🔗 פתח באתר יד2</a>"
+        + (f" &nbsp;|&nbsp; <a href='{x.get('map_url')}'>🗺 על המפה</a>"
+           if x.get('map_url') else "")
+        + f"</td></tr>"
     )
 
 
@@ -196,9 +200,12 @@ def _single_html(x: dict) -> str:
         f"🏢 קומה {x.get('floor')} | 🛗 {x.get('elevator') or ''}</p>"
         f"<p>✅ {', '.join(_features(x))}</p>"
         f"{img}"
-        f"<p>🔗 <a href='{x.get('listing_url')}'>יד2</a> &nbsp;|&nbsp; "
-        f"🌐 <a href='{_web_url(x)}'>צפייה בפלטפורמה</a></p>"
-        + (f"<p>🗺 <a href='{x.get('map_url')}'>מפה</a></p>" if x.get('map_url') else "")
+        f"<p>🌐 <a href='{_web_url(x)}'>צפייה בפלטפורמה</a></p>"
+        f"<hr style='border:none;border-top:1px solid #ddd;margin:8px 0'>"
+        f"<p>🔗 <a href='{x.get('listing_url')}'>פתח באתר יד2</a>"
+        + (f" &nbsp;|&nbsp; 🗺 <a href='{x.get('map_url')}'>על המפה</a>"
+           if x.get('map_url') else "")
+        + "</p>"
         + (f"<p>📞 {x.get('phone')}</p>" if x.get('phone') else "")
         + f"<p style='margin-top:16px;color:#888;font-size:12px'>"
           f"<a href='{BASE_WEB_URL}/listings'>כל הדירות בפלטפורמה ←</a></p>"
