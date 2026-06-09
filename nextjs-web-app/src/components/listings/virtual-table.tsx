@@ -554,7 +554,9 @@ export function VirtualTable({
 }
 
 function alignClass(align?: "start" | "end" | "center"): string {
-	if (align === "end") return "justify-end text-end";
+	// "end" columns (price, sqm) are numeric and should be physically right-aligned.
+	// In RTL, flex justify-start = physical right; text-right is direction-independent.
+	if (align === "end") return "justify-start text-right";
 	if (align === "center") return "justify-center text-center";
 	return "justify-start text-start";
 }
