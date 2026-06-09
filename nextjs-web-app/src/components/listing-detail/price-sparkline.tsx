@@ -17,7 +17,7 @@ export function PriceSparkline({ history }: { history: PriceSnapshot[] }) {
 
   if (data.length < 2) {
     return (
-      <p className="text-sm text-zinc-500">
+      <p className="text-sm text-zinc-700">
         {data.length === 1
           ? `מחיר יחיד שנרשם: ${formatPrice(data[0].price)}`
           : "אין היסטוריית מחירים"}

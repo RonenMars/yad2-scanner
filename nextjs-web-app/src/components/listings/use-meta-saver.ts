@@ -9,6 +9,7 @@ import {
   saveListingMeta,
   type SaveListingMetaInput,
 } from "@/app/actions/listing-meta";
+import { HE } from "@/locales/he";
 import type { ListingMeta, ListingsPage } from "@/lib/types";
 
 type InfiniteListings = {
@@ -65,7 +66,7 @@ export function useMetaSaver() {
           );
           resolve(meta);
         } catch {
-          setError("שמירה נכשלה");
+          setError(HE.meta.saveFailed);
           resolve(null);
         }
       });

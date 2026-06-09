@@ -11,6 +11,7 @@ import {
 } from "recharts";
 
 import { formatPrice } from "@/lib/format";
+import { HE } from "@/locales/he";
 
 export interface TrendPoint {
   date: string;
@@ -22,8 +23,8 @@ export interface TrendPoint {
 export function TrendChart({ data }: { data: TrendPoint[] }) {
   if (data.length < 2) {
     return (
-      <div className="flex h-64 items-center justify-center text-sm text-zinc-500">
-        אין מספיק נתונים לגרף מגמה (נדרשים לפחות שני ימי סיכום)
+      <div className="flex h-64 items-center justify-center text-sm text-zinc-700">
+        {HE.chart.notEnoughData}
       </div>
     );
   }
@@ -74,8 +75,8 @@ export function TrendChart({ data }: { data: TrendPoint[] }) {
 }
 
 function label(name: unknown): string {
-  if (name === "avg") return "ממוצע";
-  if (name === "min") return "מינימום";
-  if (name === "max") return "מקסימום";
+  if (name === "avg") return HE.chart.avg;
+  if (name === "min") return HE.chart.min;
+  if (name === "max") return HE.chart.max;
   return String(name);
 }

@@ -1,5 +1,4 @@
 import { pgTable, unique, serial, text, integer, doublePrecision, jsonb, date, timestamp } from "drizzle-orm/pg-core"
-import { sql } from "drizzle-orm"
 
 
 

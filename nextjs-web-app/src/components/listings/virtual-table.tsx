@@ -1,154 +1,310 @@
 "use client";
 
+import {
+	createColumnHelper,
+	flexRender,
+	getCoreRowModel,
+	useReactTable,
+	type ColumnDef,
+	type SortingState,
+	type VisibilityState,
+} from "@tanstack/react-table";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import Link from "next/link";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState, type RefObject } from "react";
 
 import { MetaPopover } from "@/components/listings/meta-popover";
 import { StatusCell } from "@/components/listings/status-cell";
-import { formatNumber, formatPrice, formatRooms } from "@/lib/format";
-import { formatCommentDate } from "@/lib/format-comment-date";
+import {
+	formatNumber,
+	formatPrice,
+	formatRooms,
+	formatSqm,
+} from "@/lib/format";
+import { HE } from "@/locales/he";
 import type { Listing, ListingSort, SortField } from "@/lib/types";
 
-const ROW_HEIGHT = 52;
-
-interface Column {
-	key: string;
-	label: string;
-	width: number;
-	field?: SortField;
-	align?: "start" | "end" | "center";
-	/** Override the body-cell wrapper classes (default: `truncate px-3 …align`). */
-	cell?: string;
-	render: (l: Listing) => ReactNode;
+// ─── TanStack Table column meta augmentation ─────────────────────────────────
+declare module "@tanstack/react-table" {
+	// eslint-disable-next-line @typescript-eslint/no-unused-vars
+	interface ColumnMeta<TData, TValue> {
+		align?: "start" | "end" | "center";
+	}
 }
 
-// Order is right-to-left (first entry = rightmost column under dir="rtl").
-const COLUMNS: Column[] = [
-	{
-		key: "propertyType",
-		label: "סוג",
-		width: 130,
-		render: (l) => l.propertyType ?? "—",
-	},
-	{
-		key: "rooms",
-		label: "חדרים",
-		width: 80,
-		field: "rooms",
-		align: "center",
-		render: (l) => formatRooms(l.rooms),
-	},
-	{
-		key: "neighborhood",
-		label: "שכונה",
-		width: 150,
-		render: (l) => l.neighborhood ?? "—",
-	},
-	{
-		key: "address",
-		label: "כתובת",
-		width: 200,
-		render: (l) => l.address ?? "—",
-	},
-	{
-		key: "floor",
-		label: "קומה",
-		width: 80,
-		align: "center",
-		render: (l) => l.floor ?? "—",
-	},
-	{
-		key: "sqm",
-		label: "מ״ר",
-		width: 80,
-		field: "sqm",
-		align: "center",
-		render: (l) => formatNumber(l.sqm),
-	},
-	{
-		key: "mamad",
-		label: 'ממ"ד',
-		width: 70,
-		align: "center",
-		render: (l) => (l.hasMamad ? "✅" : "❌"),
-	},
-	{
-		key: "price",
-		label: "מחיר",
-		width: 110,
-		field: "price",
-		align: "end",
-		render: (l) => (
-			<span className="font-semibold tabular-nums">{formatPrice(l.price)}</span>
+const ROW_HEIGHT = 52;
+const col = createColumnHelper<Listing>();
+
+// Columns defined right-to-left (first = rightmost under dir="rtl").
+// enableSorting: true only for columns that match a server SortField.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const COLUMNS: ColumnDef<Listing, any>[] = [
+	col.accessor("propertyType", {
+		id: "propertyType",
+		header: HE.columns.type,
+		size: 80,
+		enableSorting: false,
+		cell: (info) => info.getValue() ?? "—",
+	}),
+	col.accessor("rooms", {
+		id: "rooms",
+		header: HE.columns.rooms,
+		size: 70,
+		enableSorting: true,
+		meta: { align: "center" },
+		cell: (info) => formatRooms(info.getValue() as number | null),
+	}),
+	col.accessor("neighborhood", {
+		id: "neighborhood",
+		header: HE.columns.neighborhood,
+		size: 120,
+		enableSorting: false,
+		cell: (info) => info.getValue() ?? "—",
+	}),
+	col.accessor("address", {
+		id: "address",
+		header: HE.columns.address,
+		size: 160,
+		enableSorting: false,
+		cell: (info) => info.getValue() ?? "—",
+	}),
+	col.accessor("floor", {
+		id: "floor",
+		header: HE.columns.floor,
+		size: 70,
+		enableSorting: false,
+		meta: { align: "center" },
+		cell: (info) => info.getValue() ?? "—",
+	}),
+	col.accessor("sqm", {
+		id: "sqm",
+		header: HE.columns.sqm,
+		size: 70,
+		enableSorting: true,
+		meta: { align: "center" },
+		cell: (info) => formatNumber(info.getValue() as number | null),
+	}),
+	col.accessor("hasMamad", {
+		id: "mamad",
+		header: HE.columns.mamad,
+		size: 60,
+		enableSorting: false,
+		meta: { align: "center" },
+		cell: (info) => (info.getValue() ? "✅" : "❌"),
+	}),
+	col.accessor("price", {
+		id: "price",
+		header: HE.columns.price,
+		size: 100,
+		enableSorting: true,
+		meta: { align: "end" },
+		cell: (info) => (
+			<span className="font-semibold tabular-nums">
+				{formatPrice(info.getValue() as number | null)}
+			</span>
 		),
-	},
-	{
-		key: "status",
-		label: "סטטוס",
-		width: 180,
-		render: (l) => <StatusCell listing={l} />,
-	},
-	{
-		key: "comment",
-		label: "הערות",
-		width: 120,
-		// No wrapper padding/centering: the trigger below stretches edge-to-edge so
-		// a click anywhere in the cell opens the popover.
-		cell: "flex self-stretch overflow-hidden",
-		render: (l) => {
-			const last = l.comments.at(-1);
+	}),
+	col.display({
+		id: "status",
+		header: HE.columns.status,
+		size: 160,
+		enableSorting: false,
+		cell: (info) => <StatusCell listing={info.row.original} />,
+	}),
+	col.display({
+		id: "comment",
+		header: HE.columns.notes,
+		size: 150,
+		enableSorting: false,
+		cell: (info) => {
+			const l = info.row.original;
+			const hasComments = l.comments.length > 0;
+			const preview = l.comments.at(-1)?.body;
 			return (
 				<MetaPopover
 					listing={l}
-					ariaLabel="הערות"
-					// Fills the whole cell so a click anywhere (not just on the text/icon)
-					// opens the popover.
-					className="flex h-full w-full cursor-pointer flex-col justify-center gap-0.5 overflow-hidden px-3 text-start hover:bg-zinc-50"
+					ariaLabel={HE.meta.editNote}
+					autoFocusInput={!hasComments}
+					className={
+						hasComments
+							? "h-full w-full cursor-pointer truncate px-3 text-start hover:text-zinc-900"
+							: "flex h-full w-full cursor-pointer items-center gap-1 px-3 text-start text-zinc-600 hover:text-zinc-800"
+					}
 				>
-					{last ? (
-						<span
-							className="flex items-center gap-1"
-							title={formatCommentDate(last.createdAt)}
-						>
-							<span className="min-w-0 flex-1 truncate">{last.body}</span>
-							{l.comments.length > 0 && (
-								<span className="text-xs text-zinc-400">
-									({l.comments.length})
-								</span>
-							)}
-						</span>
-					) : (
-						<span className="text-base text-zinc-300" aria-label="הוסף הערה">
-							💬
-						</span>
-					)}
+					{hasComments ? <>💬 {preview}</> : <>+ {HE.meta.addComment}</>}
 				</MetaPopover>
 			);
 		},
-	},
-	{ key: "city", label: "עיר", width: 110, render: (l) => l.city ?? "—" },
+	}),
+	col.accessor("city", {
+		id: "city",
+		header: HE.columns.city,
+		size: 90,
+		enableSorting: false,
+		cell: (info) => info.getValue() ?? "—",
+	}),
 ];
 
-const GRID = COLUMNS.map((c) => `${c.width}px`).join(" ");
-const MIN_WIDTH = COLUMNS.reduce((s, c) => s + c.width, 0);
-
-function nextSort(
-	current: ListingSort | undefined,
-	field: SortField,
-): ListingSort {
-	if (current?.field === field) {
-		return { field, dir: current.dir === "asc" ? "desc" : "asc" };
-	}
-	const dir = field === "dateFound" || field === "lastSeen" ? "desc" : "asc";
-	return { field, dir };
+// ─── Container width tracking ────────────────────────────────────────────────
+function useContainerWidth(ref: RefObject<HTMLElement | null>): number {
+	const [width, setWidth] = useState(0);
+	useEffect(() => {
+		const el = ref.current;
+		if (!el) return;
+		setWidth(el.getBoundingClientRect().width);
+		const ro = new ResizeObserver((entries) => {
+			setWidth(entries[0]?.contentRect.width ?? 0);
+		});
+		ro.observe(el);
+		return () => ro.disconnect();
+	}, [ref]);
+	return width;
 }
 
+// ─── Responsive column visibility ────────────────────────────────────────────
+// Columns are added greedily in priority order as container width grows.
+// Base always-visible: status(160) + price(100) + propertyType(80) = 340px.
+// When "comment" fits (~740px+), row click navigates to the listing page;
+// otherwise it expands an accordion like on mobile.
+const PRIORITY_COLS = [
+	{ id: "rooms", size: 70 },
+	{ id: "neighborhood", size: 120 },
+	{ id: "mamad", size: 60 },
+	{ id: "comment", size: 150 },
+	{ id: "city", size: 90 },
+	{ id: "floor", size: 70 },
+	{ id: "sqm", size: 70 },
+	{ id: "address", size: 160 },
+] as const;
+const BASE_WIDTH = 340; // status + price + propertyType
+
+function computeVisibility(containerWidth: number): VisibilityState {
+	let used = BASE_WIDTH;
+	const visible = new Set<string>();
+	for (const col of PRIORITY_COLS) {
+		if (used + col.size <= containerWidth) {
+			visible.add(col.id);
+			used += col.size;
+		}
+	}
+	const vis: VisibilityState = {};
+	for (const col of PRIORITY_COLS) {
+		if (!visible.has(col.id)) vis[col.id] = false;
+	}
+	return vis;
+}
+
+// ─── Sort state converters ────────────────────────────────────────────────────
+function toSortingState(sort: ListingSort | undefined): SortingState {
+	return sort ? [{ id: sort.field, desc: sort.dir === "desc" }] : [];
+}
+
+function fromSortingState(s: SortingState): ListingSort | undefined {
+	const [first] = s;
+	if (!first) return undefined;
+	return { field: first.id as SortField, dir: first.desc ? "desc" : "asc" };
+}
+
+// ─── Expanded row detail panel ────────────────────────────────────────────────
+function ExpandedRow({
+	listing,
+	fullHref,
+}: {
+	listing: Listing;
+	fullHref?: string;
+}) {
+	const facts = [
+		listing.address,
+		listing.floor ? `${HE.columns.floor} ${listing.floor}` : null,
+		listing.sqm ? formatSqm(listing.sqm) : null,
+		listing.hasMamad ? HE.columns.mamad : null,
+	].filter(Boolean) as string[];
+
+	const latestComment = listing.comments.at(-1)?.body;
+	const hasComments = listing.comments.length > 0;
+	const followUp = listing.followUpAt;
+
+	return (
+		<div
+			className="border-t border-zinc-100 bg-zinc-50/70 px-3 py-2.5"
+			// Prevent the row-level click from toggling collapse when interacting here
+			onClick={(e) => e.stopPropagation()}
+			onKeyDown={(e) => e.stopPropagation()}
+		>
+			{/* Facts row */}
+			<div className="flex items-center gap-x-3 text-xs text-zinc-700">
+				{facts.map((f) => (
+					<span key={f} className="shrink-0">
+						{f}
+					</span>
+				))}
+				<MetaPopover
+					listing={listing}
+					ariaLabel={HE.meta.editNote}
+					autoFocusInput={!hasComments}
+					className={
+						hasComments
+							? "flex-1 truncate text-start sm:text-end italic hover:text-zinc-900"
+							: "flex flex-1 cursor-pointer items-center justify-start sm:justify-end gap-1 text-zinc-600 hover:text-zinc-800"
+					}
+				>
+					{hasComments ? <>💬 {latestComment}</> : <>+ {HE.meta.addComment}</>}
+				</MetaPopover>
+				{followUp && <span className="shrink-0">📅 {followUp}</span>}
+			</div>
+
+			{/* Action row */}
+			<div className="mt-2 flex flex-wrap items-center gap-2">
+				{listing.phone && (
+					<a
+						href={`tel:${listing.phone}`}
+						className="rounded border border-zinc-300 bg-white px-2 py-1 text-xs text-zinc-700 hover:bg-zinc-100"
+					>
+						📞 {listing.phone}
+					</a>
+				)}
+				{listing.listingUrl && (
+					<a
+						href={listing.listingUrl}
+						target="_blank"
+						rel="noopener noreferrer"
+						className="rounded border border-zinc-300 bg-white px-2 py-1 text-xs text-zinc-700 hover:bg-zinc-100"
+					>
+						{HE.detail.viewOnYad2}
+					</a>
+				)}
+				{listing.mapUrl && (
+					<a
+						href={listing.mapUrl}
+						target="_blank"
+						rel="noopener noreferrer"
+						className="rounded border border-zinc-300 bg-white px-2 py-1 text-xs text-zinc-700 hover:bg-zinc-100"
+					>
+						{HE.detail.viewMap}
+					</a>
+				)}
+				{fullHref && (
+					<Link
+						href={fullHref}
+						scroll={false}
+						className="rounded bg-zinc-900 px-2 py-1 text-xs font-medium text-white hover:bg-zinc-700"
+					>
+						{HE.detail.viewFull}
+					</Link>
+				)}
+			</div>
+		</div>
+	);
+}
+
+// ─── Component ───────────────────────────────────────────────────────────────
 export function VirtualTable({
 	items,
 	sort,
 	onSortChange,
 	hasNextPage,
+	isFetching,
 	isFetchingNextPage,
 	fetchNextPage,
 	isError,
@@ -157,70 +313,131 @@ export function VirtualTable({
 	sort?: ListingSort;
 	onSortChange: (s: ListingSort) => void;
 	hasNextPage: boolean;
+	isFetching: boolean;
 	isFetchingNextPage: boolean;
 	fetchNextPage: () => void;
 	isError: boolean;
 }) {
+	const router = useRouter();
 	const parentRef = useRef<HTMLDivElement>(null);
+	const containerRef = useRef<HTMLDivElement>(null);
+	const containerWidth = useContainerWidth(containerRef);
+	const columnVisibility = computeVisibility(containerWidth);
+	const isCommentVisible = columnVisibility.comment !== false;
+	const sortingState = toSortingState(sort);
+	const [expandedId, setExpandedId] = useState<string | null>(null);
 
+	const openModal = (listingId: string) => {
+		const sp = new URLSearchParams(window.location.search);
+		sp.set("modal", listingId);
+		router.push(`/listings?${sp.toString()}`, { scroll: false });
+	};
+
+	const table = useReactTable({
+		data: items,
+		columns: COLUMNS,
+		getCoreRowModel: getCoreRowModel(),
+		manualSorting: true,
+		enableSortingRemoval: false,
+		state: { sorting: sortingState, columnVisibility },
+		onSortingChange: (updater) => {
+			const next =
+				typeof updater === "function" ? updater(sortingState) : updater;
+			const ls = fromSortingState(next);
+			if (ls) onSortChange(ls);
+		},
+	});
+
+	const rows = table.getRowModel().rows;
+
+	// measureElement lets the virtualizer handle rows that expand beyond ROW_HEIGHT.
 	const virtualizer = useVirtualizer({
-		count: items.length,
+		count: rows.length,
 		getScrollElement: () => parentRef.current,
 		estimateSize: () => ROW_HEIGHT,
+		measureElement: (el) => el.getBoundingClientRect().height,
 		overscan: 10,
 	});
 
 	const virtualItems = virtualizer.getVirtualItems();
-	const last = virtualItems.at(-1);
+	const lastVirtualItem = virtualItems.at(-1);
 
-	// Infinite scroll: prefetch the next page as the tail comes into view.
 	useEffect(() => {
-		if (!last) return;
-		if (last.index >= items.length - 8 && hasNextPage && !isFetchingNextPage) {
+		if (!lastVirtualItem) return;
+		if (
+			lastVirtualItem.index >= rows.length - 8 &&
+			hasNextPage &&
+			!isFetchingNextPage
+		) {
 			fetchNextPage();
 		}
-	}, [last, items.length, hasNextPage, isFetchingNextPage, fetchNextPage]);
+	}, [
+		lastVirtualItem,
+		rows.length,
+		hasNextPage,
+		isFetchingNextPage,
+		fetchNextPage,
+	]);
+
+	const visibleColumns = table.getVisibleLeafColumns();
+	const gridTemplateColumns = visibleColumns
+		.map((c) => `${c.getSize()}px`)
+		.join(" ");
+	const minWidth = visibleColumns.reduce((s, c) => s + c.getSize(), 0);
 
 	return (
-		<div className="overflow-hidden rounded-lg border border-zinc-200 bg-white shadow-sm">
+		<div
+			ref={containerRef}
+			className="relative overflow-hidden rounded-lg border border-zinc-200 bg-white shadow-sm"
+		>
+			{/* Subtle sliding bar while re-fetching (sort/filter change); old data stays visible */}
+			{isFetching && !isFetchingNextPage && (
+				<div className="absolute inset-x-0 top-0 z-10 h-0.5 overflow-hidden bg-zinc-200">
+					<div className="h-full w-1/2 animate-pulse bg-zinc-500" />
+				</div>
+			)}
+
 			<div className="overflow-x-auto">
-				<div style={{ minWidth: MIN_WIDTH }}>
+				<div style={{ minWidth }}>
 					{/* Header */}
-					<div
-						className="grid border-b border-zinc-200 bg-zinc-50 text-xs font-medium text-zinc-600"
-						style={{ gridTemplateColumns: GRID }}
-					>
-						{COLUMNS.map((c) => {
-							const sortable = Boolean(c.field);
-							const activeSort = sort?.field === c.field;
-							return (
-								<button
-									key={c.key}
-									type="button"
-									disabled={!sortable}
-									onClick={() =>
-										c.field && onSortChange(nextSort(sort, c.field))
-									}
-									className={`flex items-center gap-1 px-3 py-2 ${alignClass(
-										c.align,
-									)} ${
-										sortable
-											? "cursor-pointer hover:text-zinc-900"
-											: "cursor-default"
-									} ${activeSort ? "text-zinc-900" : ""}`}
-								>
-									{c.label}
-									{activeSort && <span>{sort?.dir === "asc" ? "▲" : "▼"}</span>}
-								</button>
-							);
-						})}
-					</div>
+					{table.getHeaderGroups().map((hg) => (
+						<div
+							key={hg.id}
+							className="grid border-b border-zinc-200 bg-zinc-50 text-xs font-medium text-zinc-600"
+							style={{ gridTemplateColumns }}
+						>
+							{hg.headers.map((header) => {
+								const canSort = header.column.getCanSort();
+								const sorted = header.column.getIsSorted();
+								const align = header.column.columnDef.meta?.align;
+								return (
+									<button
+										key={header.id}
+										type="button"
+										disabled={!canSort}
+										onClick={header.column.getToggleSortingHandler()}
+										className={`flex items-center gap-1 px-3 py-2 ${alignClass(align)} ${
+											canSort
+												? "cursor-pointer hover:text-zinc-900"
+												: "cursor-default"
+										} ${sorted ? "text-zinc-900" : ""}`}
+									>
+										{flexRender(
+											header.column.columnDef.header,
+											header.getContext(),
+										)}
+										{sorted && <span>{sorted === "asc" ? "▲" : "▼"}</span>}
+									</button>
+								);
+							})}
+						</div>
+					))}
 
 					{/* Body */}
 					<div ref={parentRef} className="h-[68vh] overflow-y-auto">
-						{items.length === 0 ? (
-							<div className="flex h-40 items-center justify-center text-sm text-zinc-500">
-								{isError ? "שגיאה בטעינת הנתונים" : "אין תוצאות"}
+						{rows.length === 0 ? (
+							<div className="flex h-40 items-center justify-center text-sm text-zinc-700">
+								{isError ? HE.table.loadError : HE.table.noResults}
 							</div>
 						) : (
 							<div
@@ -230,52 +447,94 @@ export function VirtualTable({
 								}}
 							>
 								{virtualItems.map((vi) => {
-									const l = items[vi.index];
+									const row = rows[vi.index];
+									const l = row.original;
+									const listingId = l.listingId ?? String(l.id);
+									const isExpanded = expandedId === listingId;
 									const href = l.listingId
 										? `/listings/${encodeURIComponent(l.listingId)}`
 										: undefined;
-									const inner = (
-										<div
-											className="grid h-full items-center text-sm text-zinc-700"
-											style={{ gridTemplateColumns: GRID }}
-										>
-											{COLUMNS.map((c) => (
-												<div
-													key={c.key}
-													className={
-														c.cell ?? `truncate px-3 ${alignClass(c.align)}`
-													}
-												>
-													{c.render(l)}
-												</div>
-											))}
-										</div>
-									);
+
+									const toggle = () =>
+										setExpandedId((prev) =>
+											prev === listingId ? null : listingId,
+										);
+
 									const style = {
 										position: "absolute" as const,
 										top: 0,
 										insetInlineStart: 0,
 										width: "100%",
-										height: ROW_HEIGHT,
 										transform: `translateY(${vi.start}px)`,
 									};
-									return href ? (
-										<Link
-											key={l.id}
-											href={href}
-											scroll={false}
-											style={style}
-											className="block border-b border-zinc-100 hover:bg-zinc-50"
+
+									const cells = (
+										<div
+											className="grid items-center text-sm text-zinc-700"
+											style={{ gridTemplateColumns, height: ROW_HEIGHT }}
 										>
-											{inner}
-										</Link>
+											{row.getVisibleCells().map((cell) => (
+												<div
+													key={cell.id}
+													className={
+														cell.column.id === "comment" || cell.column.id === "status"
+															? "flex items-stretch"
+															: `truncate px-3 ${alignClass(cell.column.columnDef.meta?.align)}`
+													}
+												>
+													{flexRender(
+														cell.column.columnDef.cell,
+														cell.getContext(),
+													)}
+												</div>
+											))}
+										</div>
+									);
+
+									// Comment visible → navigate to listing page on row click.
+									// Comment hidden → expand/collapse accordion (like mobile).
+									return !isCommentVisible ? (
+										<div
+											key={l.id}
+											data-index={vi.index}
+											ref={virtualizer.measureElement}
+											role="button"
+											tabIndex={0}
+											onClick={toggle}
+											onKeyDown={(e) => {
+												if (e.key === "Enter" || e.key === " ") {
+													e.preventDefault();
+													toggle();
+												}
+											}}
+											style={style}
+											className={`cursor-pointer border-b border-zinc-100 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-zinc-400 ${
+												isExpanded ? "bg-zinc-50" : "hover:bg-zinc-50"
+											}`}
+										>
+											{cells}
+											{isExpanded && (
+												<ExpandedRow listing={l} fullHref={href} />
+											)}
+										</div>
 									) : (
 										<div
 											key={l.id}
+											data-index={vi.index}
+											ref={virtualizer.measureElement}
+											role="button"
+											tabIndex={0}
+											onClick={() => listingId && openModal(listingId)}
+											onKeyDown={(e) => {
+												if (e.key === "Enter" || e.key === " ") {
+													e.preventDefault();
+													if (listingId) openModal(listingId);
+												}
+											}}
 											style={style}
-											className="block border-b border-zinc-100"
+											className="cursor-pointer border-b border-zinc-100 outline-none hover:bg-zinc-50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-zinc-400"
 										>
-											{inner}
+											{cells}
 										</div>
 									);
 								})}
@@ -286,8 +545,8 @@ export function VirtualTable({
 			</div>
 
 			{isFetchingNextPage && (
-				<div className="border-t border-zinc-100 py-2 text-center text-xs text-zinc-500">
-					טוען עוד…
+				<div className="border-t border-zinc-100 py-2 text-center text-xs text-zinc-700">
+					{HE.table.loadingMore}
 				</div>
 			)}
 		</div>

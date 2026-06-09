@@ -1,9 +1,10 @@
 "use client";
 
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, Suspense } from "react";
 
 import { FilterBar } from "@/components/listings/filter-bar";
+import { ListingDrawer } from "@/components/listings/listing-drawer";
 import { VirtualTable } from "@/components/listings/virtual-table";
 import { buildListingParams } from "@/lib/listing-params";
 import type {
@@ -62,6 +63,8 @@ export function ListingsExplorer({
       params === initialParams
         ? { pages: [initialPage], pageParams: [null] }
         : undefined,
+    // Keep showing previous data while new sort/filter results load — no blank flash.
+    placeholderData: (prev) => prev,
   });
 
   const items = useMemo(
@@ -84,10 +87,14 @@ export function ListingsExplorer({
         sort={sort}
         onSortChange={setSort}
         hasNextPage={Boolean(query.hasNextPage)}
+        isFetching={query.isFetching}
         isFetchingNextPage={query.isFetchingNextPage}
         fetchNextPage={query.fetchNextPage}
         isError={query.isError}
       />
+      <Suspense>
+        <ListingDrawer />
+      </Suspense>
     </div>
   );
 }
