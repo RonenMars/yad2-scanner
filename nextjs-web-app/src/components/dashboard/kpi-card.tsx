@@ -11,18 +11,18 @@ export function KpiCard({
 }) {
 	const valueColor =
 		tone === "up"
-			? "text-red-600"
+			? "text-danger"
 			: tone === "down"
-				? "text-emerald-600"
-				: "text-zinc-900";
+				? "text-success"
+				: "text-foreground";
 
 	return (
-		<div className="rounded-lg border border-zinc-200 bg-white p-4 shadow-sm">
-			<div className="text-xs font-medium text-zinc-700">{label}</div>
+		<div className="rounded-lg border border-border bg-surface p-4 shadow-sm">
+			<div className="text-xs font-medium text-muted">{label}</div>
 			<div className={`mt-1 text-2xl font-bold tabular-nums ${valueColor}`}>
 				{value}
 			</div>
-			{sub && <div className="mt-0.5 text-xs text-zinc-400">{sub}</div>}
+			{sub && <div className="mt-0.5 text-xs text-faint">{sub}</div>}
 		</div>
 	);
 }

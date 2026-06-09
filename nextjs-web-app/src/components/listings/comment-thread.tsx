@@ -51,11 +51,11 @@ export function CommentThread({
 					onChange={(e) => setDraft(e.target.value)}
 					rows={2}
 					placeholder={HE.meta.addNotePlaceholder}
-					className="resize-y rounded-md border border-zinc-300 bg-white px-2 py-1.5 text-sm text-zinc-900  focus:outline-none focus:ring-2 focus:ring-zinc-600"
+					className="resize-y rounded-md border border-border bg-surface px-2 py-1.5 text-sm text-foreground placeholder:text-faint focus:outline-none focus:ring-2 focus:ring-accent"
 				/>
 				<div className="flex items-center justify-between gap-2">
 					{error ? (
-						<span className="text-xs text-red-600">{error}</span>
+						<span className="text-xs text-danger">{error}</span>
 					) : (
 						<span />
 					)}
@@ -63,7 +63,7 @@ export function CommentThread({
 						type="button"
 						onClick={onAdd}
 						disabled={pending || !draft.trim()}
-						className="rounded-md bg-zinc-900 px-2 py-1 text-xs font-medium text-white hover:bg-zinc-700 disabled:opacity-40"
+						className="rounded-md bg-accent px-2 py-1 text-xs font-medium text-accent-fg hover:bg-accent-hover transition-colors disabled:opacity-40"
 					>
 						{HE.meta.add}
 					</button>
@@ -75,7 +75,7 @@ export function CommentThread({
 					{comments.map((c) => (
 						<li
 							key={c.id}
-							className="group rounded-md bg-zinc-50 px-2 py-1.5 text-sm text-zinc-800"
+							className="group rounded-md bg-surface px-2 py-1.5 text-sm text-foreground border border-border"
 						>
 							<div className="flex items-start justify-between gap-2">
 								<p className="whitespace-pre-wrap break-words">{c.body}</p>
@@ -84,12 +84,12 @@ export function CommentThread({
 									onClick={() => removeComment(listingId, c.id)}
 									disabled={pending || c.id === "legacy"}
 									aria-label={HE.meta.deleteNote}
-									className="shrink-0 rounded p-0.5 text-zinc-300 hover:bg-zinc-200 hover:text-zinc-700 disabled:opacity-0"
+									className="shrink-0 rounded p-0.5 text-faint hover:bg-border hover:text-muted transition-colors disabled:opacity-0"
 								>
 									✕
 								</button>
 							</div>
-							<time className="text-[10px] text-zinc-400">
+							<time className="text-[10px] text-faint">
 								{formatCommentDate(c.createdAt)}
 							</time>
 						</li>

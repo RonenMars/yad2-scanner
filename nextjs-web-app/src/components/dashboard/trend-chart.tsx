@@ -23,7 +23,7 @@ export interface TrendPoint {
 export function TrendChart({ data }: { data: TrendPoint[] }) {
   if (data.length < 2) {
     return (
-      <div className="flex h-64 items-center justify-center text-sm text-zinc-700">
+      <div className="flex h-64 items-center justify-center text-sm text-muted">
         {HE.chart.notEnoughData}
       </div>
     );
@@ -33,28 +33,46 @@ export function TrendChart({ data }: { data: TrendPoint[] }) {
     <div className="h-64 w-full" dir="ltr">
       <ResponsiveContainer width="100%" height="100%">
         <LineChart data={data} margin={{ top: 10, right: 12, bottom: 4, left: 12 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#f1f1f1" />
-          <XAxis dataKey="date" tick={{ fontSize: 11 }} minTickGap={24} />
+          <CartesianGrid strokeDasharray="3 3" stroke="#1e2d40" />
+          <XAxis
+            dataKey="date"
+            tick={{ fontSize: 11, fill: "#7f92ab" }}
+            minTickGap={24}
+            axisLine={{ stroke: "#1e2d40" }}
+            tickLine={{ stroke: "#1e2d40" }}
+          />
           <YAxis
             width={64}
-            tick={{ fontSize: 11 }}
+            tick={{ fontSize: 11, fill: "#7f92ab" }}
             tickFormatter={(v) => formatPrice(v as number)}
             domain={["auto", "auto"]}
+            axisLine={{ stroke: "#1e2d40" }}
+            tickLine={{ stroke: "#1e2d40" }}
           />
-          <Tooltip formatter={(v, n) => [formatPrice(v as number), label(n)]} />
+          <Tooltip
+            formatter={(v, n) => [formatPrice(v as number), label(n)]}
+            contentStyle={{
+              background: "#0f1623",
+              border: "1px solid #1e2d40",
+              borderRadius: "6px",
+              color: "#e2e8f0",
+              fontSize: 12,
+            }}
+            labelStyle={{ color: "#7f92ab" }}
+          />
           <Line
             type="monotone"
             dataKey="avgPrice"
             name="avg"
-            stroke="#2563eb"
+            stroke="#3b82f6"
             strokeWidth={2}
-            dot={{ r: 3 }}
+            dot={{ r: 3, fill: "#3b82f6" }}
           />
           <Line
             type="monotone"
             dataKey="minPrice"
             name="min"
-            stroke="#059669"
+            stroke="#22c55e"
             strokeWidth={1.5}
             strokeDasharray="4 3"
             dot={false}
@@ -63,7 +81,7 @@ export function TrendChart({ data }: { data: TrendPoint[] }) {
             type="monotone"
             dataKey="maxPrice"
             name="max"
-            stroke="#dc2626"
+            stroke="#ef4444"
             strokeWidth={1.5}
             strokeDasharray="4 3"
             dot={false}

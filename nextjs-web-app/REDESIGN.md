@@ -1,9 +1,5 @@
 # Redesign Prompt — yad2-scanner Dashboard
 
-> **How to use:** Open this file as context in a new Claude Code session and say "Execute the redesign workflow in REDESIGN.md". The Stitch MCP and Impeccable plugin must be active (both are already configured in this environment).
-
----
-
 ## App Context
 
 **yad2-scanner** is a Hebrew RTL read-only rental-listing dashboard for the Israeli Modiin market. The Node.js/Playwright scraper owns all DB writes; this Next.js app only reads.

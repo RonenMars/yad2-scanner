@@ -47,11 +47,11 @@ export function ListingMetaEditor({ listing }: { listing: Listing }) {
   };
 
   return (
-    <section className="space-y-3 rounded-lg border border-zinc-200 bg-zinc-50/60 p-4">
-      <h3 className="text-sm font-semibold text-zinc-700">{HE.meta.tracking}</h3>
+    <section className="space-y-3 rounded-lg border border-border bg-surface-raised/60 p-4">
+      <h3 className="text-sm font-semibold text-muted">{HE.meta.tracking}</h3>
 
       <div className="space-y-1">
-        <h4 className="text-xs font-medium text-zinc-700">{HE.meta.notes}</h4>
+        <h4 className="text-xs font-medium text-muted">{HE.meta.notes}</h4>
         <CommentThread listing={listing} autoFocus={listing.comments.length === 0} />
       </div>
 
@@ -78,13 +78,13 @@ export function ListingMetaEditor({ listing }: { listing: Listing }) {
           type="button"
           onClick={onSave}
           disabled={pending || !dirty}
-          className="rounded-md bg-zinc-900 px-3 py-2 text-sm font-medium text-white hover:bg-zinc-700 disabled:opacity-40"
+          className="rounded-md bg-accent px-3 py-2 text-sm font-medium text-accent-fg hover:bg-accent-hover transition-colors disabled:opacity-40"
         >
           {pending ? HE.meta.saving : HE.meta.save}
         </button>
-        {error && <span className="text-xs text-red-600">{error}</span>}
+        {error && <span className="text-xs text-danger">{error}</span>}
         {saved && !error && !dirty && (
-          <span className="text-xs text-emerald-600">{HE.meta.saved}</span>
+          <span className="text-xs text-success">{HE.meta.saved}</span>
         )}
       </div>
     </section>

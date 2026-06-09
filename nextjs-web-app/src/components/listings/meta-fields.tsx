@@ -13,9 +13,9 @@ import { HE } from "@/locales/he";
  * in one place. Each is controlled and side-effect-free; the parent owns state.
  */
 
-const LABEL = "flex flex-col gap-1 text-xs text-zinc-700";
+const LABEL = "flex flex-col gap-1 text-xs text-muted";
 const CONTROL =
-  "rounded-md border border-zinc-300 bg-white px-2 py-1.5 text-sm text-zinc-900";
+  "rounded-md border border-border bg-surface-raised px-2 py-1.5 text-sm text-foreground";
 
 export function StatusField({
   value,
@@ -64,4 +64,3 @@ export function FollowUpField({
     </label>
   );
 }
-

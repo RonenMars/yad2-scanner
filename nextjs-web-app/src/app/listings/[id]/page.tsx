@@ -20,11 +20,11 @@ export default async function ListingPage({
 		<div className="mx-auto max-w-2xl">
 			<Link
 				href="/listings"
-				className="mb-4 inline-block text-sm text-zinc-300 hover:text-zinc-900"
+				className="mb-4 inline-block text-sm text-muted hover:text-foreground transition-colors"
 			>
 				{HE.nav.backToListings}
 			</Link>
-			<div className="rounded-lg border border-zinc-800 bg-white p-6 shadow-sm">
+			<div className="rounded-lg border border-border bg-surface p-6 shadow-sm">
 				<ListingDetail listing={listing} />
 			</div>
 		</div>

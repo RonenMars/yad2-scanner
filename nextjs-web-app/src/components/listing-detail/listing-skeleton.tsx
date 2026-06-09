@@ -1,6 +1,6 @@
 function Bone({ className }: { className?: string }) {
   return (
-    <div className={`animate-pulse rounded bg-zinc-300 ${className ?? ""}`} />
+    <div className={`animate-pulse rounded bg-surface-raised ${className ?? ""}`} />
   );
 }
 

@@ -31,22 +31,25 @@ export default function RootLayout({
       dir="rtl"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-zinc-50 text-zinc-900">
+      <body className="min-h-full flex flex-col bg-background text-foreground">
         <Providers>
-          <header className="sticky top-0 z-20 border-b border-zinc-200 bg-white/90 backdrop-blur">
+          <header className="sticky top-0 z-20 border-b border-border bg-surface/90 backdrop-blur">
             <nav className="mx-auto flex h-14 max-w-7xl items-center gap-6 px-4">
-              <Link href="/listings" className="font-semibold tracking-tight">
+              <Link
+                href="/listings"
+                className="font-semibold tracking-tight text-foreground"
+              >
                 {HE.nav.brand}
               </Link>
               <Link
                 href="/listings"
-                className="text-sm text-zinc-600 hover:text-zinc-900"
+                className="text-sm text-muted hover:text-foreground transition-colors"
               >
                 {HE.nav.listings}
               </Link>
               <Link
                 href="/dashboard"
-                className="text-sm text-zinc-600 hover:text-zinc-900"
+                className="text-sm text-muted hover:text-foreground transition-colors"
               >
                 {HE.nav.dashboard}
               </Link>

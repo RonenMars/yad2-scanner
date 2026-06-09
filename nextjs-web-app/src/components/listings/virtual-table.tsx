@@ -128,8 +128,8 @@ const COLUMNS: ColumnDef<Listing, any>[] = [
 					autoFocusInput={!hasComments}
 					className={
 						hasComments
-							? "h-full w-full cursor-pointer truncate px-3 text-start hover:text-zinc-900"
-							: "flex h-full w-full cursor-pointer items-center gap-1 px-3 text-start text-zinc-600 hover:text-zinc-800"
+							? "h-full w-full cursor-pointer truncate px-3 text-start hover:text-foreground"
+							: "flex h-full w-full cursor-pointer items-center gap-1 px-3 text-start text-muted hover:text-foreground"
 					}
 				>
 					{hasComments ? <>💬 {preview}</> : <>+ {HE.meta.addComment}</>}
@@ -227,13 +227,13 @@ function ExpandedRow({
 
 	return (
 		<div
-			className="border-t border-zinc-100 bg-zinc-50/70 px-3 py-2.5"
+			className="border-t border-border bg-surface-raised/70 px-3 py-2.5"
 			// Prevent the row-level click from toggling collapse when interacting here
 			onClick={(e) => e.stopPropagation()}
 			onKeyDown={(e) => e.stopPropagation()}
 		>
 			{/* Facts row */}
-			<div className="flex items-center gap-x-3 text-xs text-zinc-700">
+			<div className="flex items-center gap-x-3 text-xs text-muted">
 				{facts.map((f) => (
 					<span key={f} className="shrink-0">
 						{f}
@@ -245,8 +245,8 @@ function ExpandedRow({
 					autoFocusInput={!hasComments}
 					className={
 						hasComments
-							? "flex-1 truncate text-start sm:text-end italic hover:text-zinc-900"
-							: "flex flex-1 cursor-pointer items-center justify-start sm:justify-end gap-1 text-zinc-600 hover:text-zinc-800"
+							? "flex-1 truncate text-start sm:text-end italic hover:text-foreground"
+							: "flex flex-1 cursor-pointer items-center justify-start sm:justify-end gap-1 text-muted hover:text-foreground"
 					}
 				>
 					{hasComments ? <>💬 {latestComment}</> : <>+ {HE.meta.addComment}</>}
@@ -259,7 +259,7 @@ function ExpandedRow({
 				{listing.phone && (
 					<a
 						href={`tel:${listing.phone}`}
-						className="rounded border border-zinc-300 bg-white px-2 py-1 text-xs text-zinc-700 hover:bg-zinc-100"
+						className="rounded border border-border bg-surface px-2 py-1 text-xs text-muted hover:bg-surface-raised transition-colors"
 					>
 						📞 {listing.phone}
 					</a>
@@ -269,7 +269,7 @@ function ExpandedRow({
 						href={listing.listingUrl}
 						target="_blank"
 						rel="noopener noreferrer"
-						className="rounded border border-zinc-300 bg-white px-2 py-1 text-xs text-zinc-700 hover:bg-zinc-100"
+						className="rounded border border-border bg-surface px-2 py-1 text-xs text-muted hover:bg-surface-raised transition-colors"
 					>
 						{HE.detail.viewOnYad2}
 					</a>
@@ -279,7 +279,7 @@ function ExpandedRow({
 						href={listing.mapUrl}
 						target="_blank"
 						rel="noopener noreferrer"
-						className="rounded border border-zinc-300 bg-white px-2 py-1 text-xs text-zinc-700 hover:bg-zinc-100"
+						className="rounded border border-border bg-surface px-2 py-1 text-xs text-muted hover:bg-surface-raised transition-colors"
 					>
 						{HE.detail.viewMap}
 					</a>
@@ -288,7 +288,7 @@ function ExpandedRow({
 					<Link
 						href={fullHref}
 						scroll={false}
-						className="rounded bg-zinc-900 px-2 py-1 text-xs font-medium text-white hover:bg-zinc-700"
+						className="rounded bg-accent px-2 py-1 text-xs font-medium text-accent-fg hover:bg-accent-hover transition-colors"
 					>
 						{HE.detail.viewFull}
 					</Link>
@@ -388,12 +388,12 @@ export function VirtualTable({
 	return (
 		<div
 			ref={containerRef}
-			className="relative overflow-hidden rounded-lg border border-zinc-200 bg-white shadow-sm"
+			className="relative overflow-hidden rounded-lg border border-border bg-surface shadow-sm"
 		>
 			{/* Subtle sliding bar while re-fetching (sort/filter change); old data stays visible */}
 			{isFetching && !isFetchingNextPage && (
-				<div className="absolute inset-x-0 top-0 z-10 h-0.5 overflow-hidden bg-zinc-200">
-					<div className="h-full w-1/2 animate-pulse bg-zinc-500" />
+				<div className="absolute inset-x-0 top-0 z-10 h-0.5 overflow-hidden bg-border">
+					<div className="h-full w-1/2 animate-pulse bg-accent" />
 				</div>
 			)}
 
@@ -403,7 +403,7 @@ export function VirtualTable({
 					{table.getHeaderGroups().map((hg) => (
 						<div
 							key={hg.id}
-							className="grid border-b border-zinc-200 bg-zinc-50 text-xs font-medium text-zinc-600"
+							className="grid border-b border-border bg-surface-raised text-xs font-medium text-muted"
 							style={{ gridTemplateColumns }}
 						>
 							{hg.headers.map((header) => {
@@ -418,9 +418,9 @@ export function VirtualTable({
 										onClick={header.column.getToggleSortingHandler()}
 										className={`flex items-center gap-1 px-3 py-2 ${alignClass(align)} ${
 											canSort
-												? "cursor-pointer hover:text-zinc-900"
+												? "cursor-pointer hover:text-foreground"
 												: "cursor-default"
-										} ${sorted ? "text-zinc-900" : ""}`}
+										} ${sorted ? "text-foreground" : ""}`}
 									>
 										{flexRender(
 											header.column.columnDef.header,
@@ -436,7 +436,7 @@ export function VirtualTable({
 					{/* Body */}
 					<div ref={parentRef} className="h-[68vh] overflow-y-auto">
 						{rows.length === 0 ? (
-							<div className="flex h-40 items-center justify-center text-sm text-zinc-700">
+							<div className="flex h-40 items-center justify-center text-sm text-muted">
 								{isError ? HE.table.loadError : HE.table.noResults}
 							</div>
 						) : (
@@ -470,7 +470,7 @@ export function VirtualTable({
 
 									const cells = (
 										<div
-											className="grid items-center text-sm text-zinc-700"
+											className="grid items-center text-sm text-foreground"
 											style={{ gridTemplateColumns, height: ROW_HEIGHT }}
 										>
 											{row.getVisibleCells().map((cell) => (
@@ -508,8 +508,8 @@ export function VirtualTable({
 												}
 											}}
 											style={style}
-											className={`cursor-pointer border-b border-zinc-100 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-zinc-400 ${
-												isExpanded ? "bg-zinc-50" : "hover:bg-zinc-50"
+											className={`cursor-pointer border-b border-border outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${
+												isExpanded ? "bg-surface-raised" : "hover:bg-surface-raised"
 											}`}
 										>
 											{cells}
@@ -532,7 +532,7 @@ export function VirtualTable({
 												}
 											}}
 											style={style}
-											className="cursor-pointer border-b border-zinc-100 outline-none hover:bg-zinc-50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-zinc-400"
+											className="cursor-pointer border-b border-border outline-none hover:bg-surface-raised focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
 										>
 											{cells}
 										</div>
@@ -545,7 +545,7 @@ export function VirtualTable({
 			</div>
 
 			{isFetchingNextPage && (
-				<div className="border-t border-zinc-100 py-2 text-center text-xs text-zinc-700">
+				<div className="border-t border-border py-2 text-center text-xs text-muted">
 					{HE.table.loadingMore}
 				</div>
 			)}

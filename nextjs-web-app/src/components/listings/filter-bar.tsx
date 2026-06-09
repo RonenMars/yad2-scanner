@@ -61,14 +61,14 @@ export function FilterBar({
   const [open, setOpen] = useState(false);
 
   return (
-    <section className="rounded-lg border border-zinc-200 bg-white shadow-sm">
+    <section className="rounded-lg border border-border bg-surface shadow-sm">
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
         className="flex w-full items-center justify-between gap-3 px-4 py-3 text-start"
       >
-        <span className="flex items-center gap-2 text-sm font-medium text-zinc-700">
+        <span className="flex items-center gap-2 text-sm font-medium text-muted">
           <span className="flex items-center gap-1">
             <svg
               viewBox="0 0 16 16"
@@ -99,18 +99,18 @@ export function FilterBar({
             {HE.filter.heading}
           </span>
           {activeCount > 0 && (
-            <span className="rounded-full bg-zinc-800 px-2 py-0.5 text-xs text-white">
+            <span className="rounded-full bg-accent px-2 py-0.5 text-xs text-accent-fg">
               {activeCount}
             </span>
           )}
         </span>
-        <span className="text-xs text-zinc-700">
+        <span className="text-xs text-muted">
           {loading ? HE.filter.loading : HE.filter.results(total, hasMore)}
         </span>
       </button>
 
       {open && (
-        <div className="border-t border-zinc-200 p-4">
+        <div className="border-t border-border p-4">
           <div className="flex flex-wrap items-end gap-3">
         <Select
           label={HE.columns.city}
@@ -153,10 +153,10 @@ export function FilterBar({
           onMax={(v) => patch({ maxSqm: v })}
         />
 
-        <label className="flex cursor-pointer items-center gap-2 rounded-md border border-emerald-300 bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-800">
+        <label className="flex cursor-pointer items-center gap-2 rounded-md border border-emerald-800 bg-emerald-950/50 px-3 py-2 text-sm font-medium text-emerald-400">
           <input
             type="checkbox"
-            className="h-4 w-4 accent-emerald-600"
+            className="h-4 w-4 accent-emerald-500"
             checked={Boolean(filters.mamad)}
             onChange={(e) => patch({ mamad: e.target.checked || undefined })}
           />
@@ -167,7 +167,7 @@ export function FilterBar({
           <button
             type="button"
             onClick={clear}
-            className="ml-auto rounded-md border border-zinc-300 px-3 py-2 text-sm text-zinc-600 hover:bg-zinc-100"
+            className="ms-auto rounded-md border border-border px-3 py-2 text-sm text-muted hover:bg-surface-raised transition-colors"
           >
             {HE.filter.clearFilter}
           </button>
@@ -184,8 +184,8 @@ export function FilterBar({
               onClick={() => toggleAmenity(c.key)}
               className={`rounded-full border px-3 py-1 text-xs transition-colors ${
                 on
-                  ? "border-zinc-800 bg-zinc-800 text-white"
-                  : "border-zinc-300 bg-white text-zinc-600 hover:border-zinc-400"
+                  ? "border-accent bg-accent text-accent-fg"
+                  : "border-border bg-surface text-muted hover:border-border-strong"
               }`}
             >
               {c.label}
@@ -195,7 +195,7 @@ export function FilterBar({
           </div>
 
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <span className="text-xs text-zinc-700">{HE.filter.trackingStatus}</span>
+            <span className="text-xs text-muted">{HE.filter.trackingStatus}</span>
             {STATUS_OPTIONS.map((o) => {
               const on = filters.status?.includes(o.value) ?? false;
               return (
@@ -205,8 +205,8 @@ export function FilterBar({
                   onClick={() => toggleStatus(o.value)}
                   className={`rounded-full border px-3 py-1 text-xs transition-colors ${
                     on
-                      ? `${o.chipClass} ring-1 ring-zinc-400`
-                      : "border-zinc-300 bg-white text-zinc-600 hover:border-zinc-400"
+                      ? `${o.chipClass} ring-1 ring-border-strong`
+                      : "border-border bg-surface text-muted hover:border-border-strong"
                   }`}
                 >
                   {o.label}
@@ -232,12 +232,12 @@ function Select({
   onChange: (v: string) => void;
 }) {
   return (
-    <label className="flex flex-col gap-1 text-xs text-zinc-700">
+    <label className="flex flex-col gap-1 text-xs text-muted">
       {label}
       <select
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="min-w-36 rounded-md border border-zinc-300 bg-white px-2 py-1.5 text-sm text-zinc-900"
+        className="min-w-36 rounded-md border border-border bg-surface-raised px-2 py-1.5 text-sm text-foreground"
       >
         <option value="">{HE.filter.all}</option>
         {options.map((o) => (
@@ -266,11 +266,11 @@ function Range({
   onMax: (v: number | undefined) => void;
 }) {
   return (
-    <div className="flex flex-col gap-1 text-xs text-zinc-700">
+    <div className="flex flex-col gap-1 text-xs text-muted">
       {label}
       <div className="flex items-center gap-1">
         <NumberInput value={min} step={step} placeholder={HE.filter.rangeFrom} onCommit={onMin} />
-        <span className="text-zinc-300">–</span>
+        <span className="text-faint">–</span>
         <NumberInput value={max} step={step} placeholder={HE.filter.rangeTo} onCommit={onMax} />
       </div>
     </div>
@@ -315,7 +315,7 @@ function NumberInput({
       onChange={(e) => setDraft(e.target.value)}
       onBlur={commit}
       onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-      className="w-20 rounded-md border border-zinc-300 bg-white px-2 py-1.5 text-sm text-zinc-900"
+      className="w-20 rounded-md border border-border bg-surface-raised px-2 py-1.5 text-sm text-foreground placeholder:text-faint"
     />
   );
 }

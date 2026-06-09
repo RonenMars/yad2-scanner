@@ -18,15 +18,15 @@ export function ListingDetail({ listing }: { listing: Listing }) {
   return (
     <article className="space-y-5">
       <header className="space-y-1">
-        <div className="text-2xl font-bold text-zinc-900">
+        <div className="text-2xl font-bold text-foreground">
           {formatPrice(listing.price)}
         </div>
-        <div className="text-zinc-600">
+        <div className="text-muted">
           {[listing.neighborhood, listing.city].filter(Boolean).join(` ${HE.detail.separator} `) ||
             "—"}
         </div>
         {listing.address && (
-          <div className="text-sm text-zinc-700">{listing.address}</div>
+          <div className="text-sm text-muted">{listing.address}</div>
         )}
       </header>
 
@@ -44,8 +44,8 @@ export function ListingDetail({ listing }: { listing: Listing }) {
       <dl className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-3">
         {facts.map(([k, v]) => (
           <div key={k} className="flex flex-col">
-            <dt className="text-xs text-zinc-400">{k}</dt>
-            <dd className="text-sm text-zinc-800">{v}</dd>
+            <dt className="text-xs text-faint">{k}</dt>
+            <dd className="text-sm text-foreground">{v}</dd>
           </div>
         ))}
       </dl>
@@ -54,7 +54,7 @@ export function ListingDetail({ listing }: { listing: Listing }) {
         {listing.phone && (
           <a
             href={`tel:${listing.phone}`}
-            className="rounded-md bg-zinc-900 px-3 py-2 text-sm font-medium text-white hover:bg-zinc-700"
+            className="rounded-md bg-accent px-3 py-2 text-sm font-medium text-accent-fg hover:bg-accent-hover transition-colors"
           >
             📞 {listing.phone}
           </a>
@@ -64,7 +64,7 @@ export function ListingDetail({ listing }: { listing: Listing }) {
             href={listing.listingUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="rounded-md border border-zinc-300 px-3 py-2 text-sm text-zinc-700 hover:bg-zinc-100"
+            className="rounded-md border border-border px-3 py-2 text-sm text-muted hover:bg-surface-raised transition-colors"
           >
             {HE.detail.viewOnYad2}
           </a>
@@ -74,7 +74,7 @@ export function ListingDetail({ listing }: { listing: Listing }) {
             href={listing.mapUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="rounded-md border border-zinc-300 px-3 py-2 text-sm text-zinc-700 hover:bg-zinc-100"
+            className="rounded-md border border-border px-3 py-2 text-sm text-muted hover:bg-surface-raised transition-colors"
           >
             {HE.detail.viewMap}
           </a>
@@ -84,15 +84,15 @@ export function ListingDetail({ listing }: { listing: Listing }) {
       <ListingMetaEditor listing={listing} />
 
       <section className="space-y-2">
-        <h3 className="text-sm font-semibold text-zinc-700">{HE.detail.features}</h3>
+        <h3 className="text-sm font-semibold text-muted">{HE.detail.features}</h3>
         <FeatureChips listing={listing} />
       </section>
 
       <section className="space-y-2">
-        <h3 className="text-sm font-semibold text-zinc-700">{HE.detail.priceHistory}</h3>
+        <h3 className="text-sm font-semibold text-muted">{HE.detail.priceHistory}</h3>
         <PriceSparkline history={listing.priceHistory} />
         {listing.priceHistory.length > 1 && (
-          <ul className="text-xs text-zinc-700">
+          <ul className="text-xs text-muted">
             {listing.priceHistory.map((h, i) => (
               <li key={`${h.date}-${i}`} className="flex justify-between">
                 <span>{h.date}</span>
@@ -103,7 +103,7 @@ export function ListingDetail({ listing }: { listing: Listing }) {
         )}
       </section>
 
-      <p className="text-xs text-zinc-400">
+      <p className="text-xs text-faint">
         {HE.detail.lastSeenPrefix} {listing.lastSeen ?? "—"} {HE.detail.separator} {HE.detail.idLabel} {listing.listingId}
       </p>
     </article>

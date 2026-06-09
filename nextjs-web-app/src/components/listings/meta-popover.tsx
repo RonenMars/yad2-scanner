@@ -70,17 +70,17 @@ export function MetaPopover({
               role="dialog"
               aria-modal="true"
               dir="rtl"
-              className="fixed inset-0 z-50 flex flex-col bg-white"
+              className="fixed inset-0 z-50 flex flex-col bg-surface"
               onClick={(e) => e.stopPropagation()}
               onMouseDown={(e) => e.stopPropagation()}
             >
-              <div className="flex items-center justify-between border-b border-zinc-200 px-4 py-3">
-                <h3 className="text-sm font-semibold text-zinc-700">{HE.meta.notes}</h3>
+              <div className="flex items-center justify-between border-b border-border px-4 py-3">
+                <h3 className="text-sm font-semibold text-muted">{HE.meta.notes}</h3>
                 <button
                   type="button"
                   onClick={close}
                   aria-label={HE.meta.close}
-                  className="rounded p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700"
+                  className="rounded p-1.5 text-faint hover:bg-surface-raised hover:text-muted transition-colors"
                 >
                   ✕
                 </button>
@@ -110,17 +110,17 @@ export function MetaPopover({
                 aria-modal="true"
                 dir="rtl"
                 style={{ top: coords.top, left: coords.left }}
-                className="fixed z-50 w-72 rounded-lg border border-zinc-200 bg-white p-3 shadow-xl"
+                className="fixed z-50 w-72 rounded-lg border border-border bg-surface p-3 shadow-xl"
                 onClick={(e) => e.stopPropagation()}
                 onMouseDown={(e) => e.stopPropagation()}
               >
                 <div className="mb-2 flex items-center justify-between">
-                  <h3 className="text-sm font-semibold text-zinc-700">{HE.meta.notes}</h3>
+                  <h3 className="text-sm font-semibold text-muted">{HE.meta.notes}</h3>
                   <button
                     type="button"
                     onClick={close}
                     aria-label={HE.meta.close}
-                    className="rounded p-1 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700"
+                    className="rounded p-1 text-faint hover:bg-surface-raised hover:text-muted transition-colors"
                   >
                     ✕
                   </button>

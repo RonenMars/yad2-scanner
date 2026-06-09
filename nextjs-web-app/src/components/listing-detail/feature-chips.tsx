@@ -20,8 +20,8 @@ export function FeatureChips({ listing }: { listing: Listing }) {
               key={c.key}
               className={`flex items-center gap-2 rounded-md border px-3 py-1.5 text-sm ${
                 on
-                  ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                  : "border-zinc-200 bg-zinc-50 text-zinc-400"
+                  ? "border-emerald-800 bg-emerald-950/50 text-emerald-400"
+                  : "border-border bg-surface-raised text-faint"
               }`}
             >
               <span>{on ? "✅" : "❌"}</span>
@@ -35,7 +35,7 @@ export function FeatureChips({ listing }: { listing: Listing }) {
           {extras.map((f) => (
             <span
               key={f}
-              className="rounded-full bg-zinc-100 px-2.5 py-1 text-xs text-zinc-600"
+              className="rounded-full bg-surface-raised px-2.5 py-1 text-xs text-muted"
             >
               {f}
             </span>

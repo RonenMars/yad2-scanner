@@ -33,7 +33,7 @@ export function StatusCell({ listing }: { listing: Listing }) {
 	}
 
 	const listingId = listing.listingId;
-	if (!listingId) return <span className="text-zinc-300">—</span>;
+	if (!listingId) return <span className="text-faint">—</span>;
 
 	const opt = statusOption(status);
 
