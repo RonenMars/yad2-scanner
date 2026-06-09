@@ -10,9 +10,9 @@ import { ListingsExplorer } from "@/components/listings/listings-explorer";
 
 type SearchParams = Record<string, string | string[] | undefined>;
 
-function toURLSearchParams(obj: SearchParams): URLSearchParams {
+function toURLSearchParams(object): URLSearchParams {
   const sp = new URLSearchParams();
-  for (const [k, v] of Object.entries(obj)) {
+  for (const [k, v] of Object.entries(object)) {
     if (Array.isArray(v)) v.forEach((x) => sp.append(k, x));
     else if (v != null) sp.set(k, v);
   }
@@ -41,11 +41,11 @@ export default async function ListingsPage({
 
   return (
     <ListingsExplorer
+      facets={facets}
+      initialFilters={filters}
       initialPage={initialPage}
       initialParams={initialParams}
-      initialFilters={filters}
       initialSort={sort}
-      facets={facets}
     />
   );
 }

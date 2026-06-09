@@ -13,7 +13,7 @@ import type { Listing } from "@/lib/types";
  * opens as a positioned popover near the trigger. Portaled to <body> to
  * escape the virtualized row's `transform` + overflow.
  */
-export function MetaPopover({
+export const MetaPopover = ({
   listing,
   ariaLabel,
   className,
@@ -25,7 +25,7 @@ export function MetaPopover({
   className?: string;
   autoFocusInput?: boolean;
   children: ReactNode;
-}) {
+}) => {
   const btnRef = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const [mobile, setMobile] = useState(false);
@@ -51,86 +51,85 @@ export function MetaPopover({
   return (
     <>
       <button
-        ref={btnRef}
-        type="button"
-        onClick={openPopover}
-        onMouseDown={(e) => e.stopPropagation()}
         aria-label={ariaLabel}
         className={className}
+        onClick={openPopover}
+        onMouseDown={(e) => e.stopPropagation()}
+        ref={btnRef}
+        type="button"
       >
         {children}
       </button>
 
       {open &&
-        typeof document !== "undefined" &&
-        createPortal(
+        typeof document !== "undefined" ? createPortal(
           mobile ? (
             // Full-screen sheet on mobile
             <div
-              role="dialog"
               aria-modal="true"
-              dir="rtl"
               className="fixed inset-0 z-50 flex flex-col bg-surface"
+              dir="rtl"
               onClick={(e) => e.stopPropagation()}
               onMouseDown={(e) => e.stopPropagation()}
+              role="dialog"
             >
               <div className="flex items-center justify-between border-b border-border px-4 py-3">
                 <h3 className="text-sm font-semibold text-muted">{HE.meta.notes}</h3>
                 <button
-                  type="button"
-                  onClick={close}
                   aria-label={HE.meta.close}
                   className="rounded p-1.5 text-faint hover:bg-surface-raised hover:text-muted transition-colors"
+                  onClick={close}
+                  type="button"
                 >
                   ✕
                 </button>
               </div>
               <div className="flex-1 overflow-y-auto p-4">
-                <CommentThread listing={listing} autoFocus={autoFocusInput} />
+                <CommentThread autoFocus={autoFocusInput} listing={listing} />
               </div>
             </div>
           ) : (
             // Positioned popover on desktop
             <>
               <div
+                aria-hidden
                 className="fixed inset-0 z-50"
-                onMouseDown={(e) => {
-                  e.stopPropagation();
-                  e.preventDefault();
-                }}
                 onClick={(e) => {
                   e.stopPropagation();
                   e.preventDefault();
                   close();
                 }}
-                aria-hidden
+                onMouseDown={(e) => {
+                  e.stopPropagation();
+                  e.preventDefault();
+                }}
               />
               <div
-                role="dialog"
                 aria-modal="true"
-                dir="rtl"
-                style={{ top: coords.top, left: coords.left }}
                 className="fixed z-50 w-72 rounded-lg border border-border bg-surface p-3 shadow-xl"
+                dir="rtl"
                 onClick={(e) => e.stopPropagation()}
                 onMouseDown={(e) => e.stopPropagation()}
+                role="dialog"
+                style={{ top: coords.top, left: coords.left }}
               >
                 <div className="mb-2 flex items-center justify-between">
                   <h3 className="text-sm font-semibold text-muted">{HE.meta.notes}</h3>
                   <button
-                    type="button"
-                    onClick={close}
                     aria-label={HE.meta.close}
                     className="rounded p-1 text-faint hover:bg-surface-raised hover:text-muted transition-colors"
+                    onClick={close}
+                    type="button"
                   >
                     ✕
                   </button>
                 </div>
-                <CommentThread listing={listing} autoFocus={autoFocusInput} />
+                <CommentThread autoFocus={autoFocusInput} listing={listing} />
               </div>
             </>
           ),
           document.body,
-        )}
+        ) : null}
     </>
   );
 }

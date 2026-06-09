@@ -28,17 +28,19 @@ import type { Listing, ListingSort, SortField } from "@/lib/types";
 // ─── Sort/filter progress bar ────────────────────────────────────────────────
 const FILL_MS = 0;
 
-function SortProgressBar({ active }: { active: boolean }) {
+const SortProgressBar = ({ active }: { active: boolean }) => {
 	// Initialize from current prop so an in-progress fetch on mount is visible.
 	const [show, setShow] = useState(active);
 	const [filled, setFilled] = useState(false);
-	const startRef = useRef(active ? Date.now() : 0);
+	const startRef = useRef(0);
 	const rafRef = useRef(0);
 
 	useEffect(() => {
 		if (active) {
 			startRef.current = Date.now();
+			// eslint-disable-next-line react-hooks/set-state-in-effect
 			setShow(true);
+			 
 			setFilled(false);
 			// Double RAF: let the browser paint scaleX(0) before the transition
 			// to scaleX(1) begins — avoids Chrome skipping straight to the end state.
@@ -87,7 +89,7 @@ const col = createColumnHelper<Listing>();
 
 // Columns defined right-to-left (first = rightmost under dir="rtl").
 // enableSorting: true only for columns that match a server SortField.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+ 
 const COLUMNS: ColumnDef<Listing, any>[] = [
 	col.accessor("propertyType", {
 		id: "propertyType",
@@ -172,7 +174,6 @@ const COLUMNS: ColumnDef<Listing, any>[] = [
 			const preview = l.comments.at(-1)?.body;
 			return (
 				<MetaPopover
-					listing={l}
 					ariaLabel={HE.meta.editNote}
 					autoFocusInput={!hasComments}
 					className={
@@ -180,6 +181,7 @@ const COLUMNS: ColumnDef<Listing, any>[] = [
 							? "h-full w-full cursor-pointer truncate px-3 text-start hover:text-foreground"
 							: "flex h-full w-full cursor-pointer items-center gap-1 px-3 text-start text-muted hover:text-foreground"
 					}
+					listing={l}
 				>
 					{hasComments ? <>💬 {preview}</> : <>+ {HE.meta.addComment}</>}
 				</MetaPopover>
@@ -256,13 +258,13 @@ function fromSortingState(s: SortingState): ListingSort | undefined {
 }
 
 // ─── Expanded row detail panel ────────────────────────────────────────────────
-function ExpandedRow({
+const ExpandedRow = ({
 	listing,
 	onViewFull,
 }: {
 	listing: Listing;
 	onViewFull?: () => void;
-}) {
+}) => {
 	const facts = [
 		listing.address,
 		listing.floor ? `${HE.columns.floor} ${listing.floor}` : null,
@@ -284,12 +286,11 @@ function ExpandedRow({
 			{/* Facts row */}
 			<div className="flex items-center gap-x-3 text-xs text-muted">
 				{facts.map((f) => (
-					<span key={f} className="shrink-0">
+					<span className="shrink-0" key={f}>
 						{f}
 					</span>
 				))}
 				<MetaPopover
-					listing={listing}
 					ariaLabel={HE.meta.editNote}
 					autoFocusInput={!hasComments}
 					className={
@@ -297,32 +298,29 @@ function ExpandedRow({
 							? "flex-1 truncate text-start sm:text-end italic hover:text-foreground"
 							: "flex flex-1 cursor-pointer items-center justify-start sm:justify-end gap-1 text-muted hover:text-foreground"
 					}
+					listing={listing}
 				>
 					{hasComments ? <>💬 {latestComment}</> : <>+ {HE.meta.addComment}</>}
 				</MetaPopover>
-				{followUp && <span className="shrink-0">📅 {followUp}</span>}
+				{followUp ? <span className="shrink-0">📅 {followUp}</span> : null}
 			</div>
 
 			{/* Action row */}
 			<div className="mt-2 flex flex-wrap items-center gap-2">
-				{listing.phone && (
-					<a
-						href={`tel:${listing.phone}`}
+				{listing.phone ? <a
 						className="rounded border border-border bg-surface px-2 py-1 text-xs text-muted hover:bg-surface-raised transition-colors"
+						href={`tel:${listing.phone}`}
 					>
 						📞 {listing.phone}
-					</a>
-				)}
+					</a> : null}
 				<ListingActionLinks listing={listing} size="sm" />
-				{onViewFull && (
-					<button
-						type="button"
-						onClick={onViewFull}
+				{onViewFull ? <button
 						className="rounded bg-accent/50 px-2 py-1 text-xs font-medium text-accent-fg hover:bg-accent/70 transition-colors"
+						onClick={onViewFull}
+						type="button"
 					>
 						{HE.detail.viewFull}
-					</button>
-				)}
+					</button> : null}
 			</div>
 		</div>
 	);
@@ -340,19 +338,19 @@ const SKELETON_ROWS = [
 	[48, 20, 48, 28, 84, 80],
 ] as const;
 
-function SkeletonRows() {
+const SkeletonRows = () => {
 	return (
 		<div className="absolute inset-0 overflow-hidden bg-surface/85 backdrop-blur-[1px]">
 			{SKELETON_ROWS.map((widths, i) => (
 				<div
-					key={i}
 					className="flex items-center gap-3 border-b border-border px-4"
+					key={i}
 					style={{ height: ROW_HEIGHT }}
 				>
 					{widths.map((w, j) => (
 						<div
-							key={j}
 							className="h-2.5 animate-pulse rounded-full bg-surface-raised"
+							key={j}
 							style={{ width: w }}
 						/>
 					))}
@@ -363,7 +361,7 @@ function SkeletonRows() {
 }
 
 // ─── Component ───────────────────────────────────────────────────────────────
-export function VirtualTable({
+export const VirtualTable = ({
 	items,
 	sort,
 	onSortChange,
@@ -381,7 +379,7 @@ export function VirtualTable({
 	isFetchingNextPage: boolean;
 	fetchNextPage: () => void;
 	isError: boolean;
-}) {
+}) => {
 	const router = useRouter();
 	const parentRef = useRef<HTMLDivElement>(null);
 	const containerRef = useRef<HTMLDivElement>(null);
@@ -414,6 +412,7 @@ export function VirtualTable({
 		router.push(`/listings?${sp.toString()}`, { scroll: false });
 	};
 
+	// eslint-disable-next-line react-hooks/incompatible-library
 	const table = useReactTable({
 		data: items,
 		columns: COLUMNS,
@@ -468,8 +467,8 @@ export function VirtualTable({
 
 	return (
 		<div
-			ref={containerRef}
 			className="relative overflow-hidden rounded-lg border border-border bg-surface shadow-sm"
+			ref={containerRef}
 		>
 			<SortProgressBar active={mountLoading || (isFetching && !isFetchingNextPage)} />
 
@@ -478,8 +477,8 @@ export function VirtualTable({
 					{/* Header */}
 					{table.getHeaderGroups().map((hg) => (
 						<div
-							key={hg.id}
 							className="grid border-b border-border bg-surface-raised text-xs font-medium text-muted"
+							key={hg.id}
 							style={{ gridTemplateColumns }}
 						>
 							{hg.headers.map((header) => {
@@ -488,21 +487,21 @@ export function VirtualTable({
 								const align = header.column.columnDef.meta?.align;
 								return (
 									<button
-										key={header.id}
-										type="button"
-										disabled={!canSort}
-										onClick={header.column.getToggleSortingHandler()}
 										className={`flex items-center gap-1 px-3 py-2 ${alignClass(align)} ${
 											canSort
 												? "cursor-pointer hover:text-foreground"
 												: "cursor-default"
 										} ${sorted ? "text-foreground" : ""}`}
+										disabled={!canSort}
+										key={header.id}
+										onClick={header.column.getToggleSortingHandler()}
+										type="button"
 									>
 										{flexRender(
 											header.column.columnDef.header,
 											header.getContext(),
 										)}
-										{sorted && <span>{sorted === "asc" ? "▲" : "▼"}</span>}
+										{sorted ? <span>{sorted === "asc" ? "▲" : "▼"}</span> : null}
 									</button>
 								);
 							})}
@@ -511,7 +510,7 @@ export function VirtualTable({
 
 					{/* Body */}
 					<div className="relative">
-						<div ref={parentRef} className="h-[68vh] overflow-y-auto">
+						<div className="h-[68vh] overflow-y-auto" ref={parentRef}>
 						{rows.length === 0 ? (
 							<div className="flex h-40 items-center justify-center text-sm text-muted">
 								{isError ? HE.table.loadError : HE.table.noResults}
@@ -552,12 +551,12 @@ export function VirtualTable({
 										>
 											{row.getVisibleCells().map((cell) => (
 												<div
-													key={cell.id}
 													className={
 														cell.column.id === "comment" || cell.column.id === "status"
 															? "flex items-stretch"
 															: `truncate px-3 ${alignClass(cell.column.columnDef.meta?.align)}`
 													}
+													key={cell.id}
 												>
 													{flexRender(
 														cell.column.columnDef.cell,
@@ -572,11 +571,11 @@ export function VirtualTable({
 									// Comment hidden → expand/collapse accordion (like mobile).
 									return !isCommentVisible ? (
 										<div
-											key={l.id}
+											className={`cursor-pointer border-b border-border outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${
+												isExpanded ? "bg-surface-raised" : "hover:bg-surface-raised"
+											}`}
 											data-index={vi.index}
-											ref={virtualizer.measureElement}
-											role="button"
-											tabIndex={0}
+											key={l.id}
 											onClick={toggle}
 											onKeyDown={(e) => {
 												if (e.key === "Enter" || e.key === " ") {
@@ -584,23 +583,19 @@ export function VirtualTable({
 													toggle();
 												}
 											}}
+											ref={virtualizer.measureElement}
+											role="button"
 											style={style}
-											className={`cursor-pointer border-b border-border outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${
-												isExpanded ? "bg-surface-raised" : "hover:bg-surface-raised"
-											}`}
+											tabIndex={0}
 										>
 											{cells}
-											{isExpanded && (
-												<ExpandedRow listing={l} onViewFull={onViewFull} />
-											)}
+											{isExpanded ? <ExpandedRow listing={l} onViewFull={onViewFull} /> : null}
 										</div>
 									) : (
 										<div
-											key={l.id}
+											className="cursor-pointer border-b border-border outline-none hover:bg-surface-raised focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
 											data-index={vi.index}
-											ref={virtualizer.measureElement}
-											role="button"
-											tabIndex={0}
+											key={l.id}
 											onClick={() => listingId && openModal(listingId)}
 											onKeyDown={(e) => {
 												if (e.key === "Enter" || e.key === " ") {
@@ -608,8 +603,10 @@ export function VirtualTable({
 													if (listingId) openModal(listingId);
 												}
 											}}
+											ref={virtualizer.measureElement}
+											role="button"
 											style={style}
-											className="cursor-pointer border-b border-border outline-none hover:bg-surface-raised focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
+											tabIndex={0}
 										>
 											{cells}
 										</div>
@@ -618,16 +615,14 @@ export function VirtualTable({
 							</div>
 						)}
 						</div>
-						{isFetching && !isFetchingNextPage && <SkeletonRows />}
+						{isFetching && !isFetchingNextPage ? <SkeletonRows /> : null}
 					</div>
 				</div>
 			</div>
 
-			{isFetchingNextPage && (
-				<div className="border-t border-border py-2 text-center text-xs text-muted">
+			{isFetchingNextPage ? <div className="border-t border-border py-2 text-center text-xs text-muted">
 					{HE.table.loadingMore}
-				</div>
-			)}
+				</div> : null}
 		</div>
 	);
 }

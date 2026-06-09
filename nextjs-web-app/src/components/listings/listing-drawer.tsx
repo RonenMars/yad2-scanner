@@ -10,14 +10,14 @@ import { ListingSkeleton } from "@/components/listing-detail/listing-skeleton";
 import { HE } from "@/locales/he";
 import type { Listing } from "@/lib/types";
 
-export function ListingDrawer() {
+export const ListingDrawer = () => {
   const searchParams = useSearchParams();
   const modalId = searchParams.get("modal");
   if (!modalId) return null;
   return <DrawerContent id={modalId} />;
 }
 
-function DrawerContent({ id }: { id: string }) {
+const DrawerContent = ({ id }: { id: string }) => {
   const router = useRouter();
 
   // Always close via replace so useSearchParams() updates synchronously.

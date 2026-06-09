@@ -4,7 +4,7 @@ import { formatPrice } from "@/lib/format";
 import { HE } from "@/locales/he";
 import type { SummaryListing } from "@/lib/types";
 
-export function SummaryList({
+export const SummaryList = ({
   title,
   items,
   empty,
@@ -14,7 +14,7 @@ export function SummaryList({
   items: SummaryListing[];
   empty: string;
   showDelta?: boolean;
-}) {
+}) => {
   return (
     <section className="rounded-lg border border-border bg-surface p-4 shadow-sm">
       <h2 className="mb-3 text-sm font-semibold text-muted">{title}</h2>
@@ -24,41 +24,35 @@ export function SummaryList({
         <ul className="divide-y divide-border">
           {items.map((it, i) => (
             <li
-              key={`${it.listingId ?? i}`}
               className="flex items-center justify-between gap-3 py-2"
+              key={`${it.listingId ?? i}`}
             >
               <div className="min-w-0">
                 <div className="truncate text-sm text-foreground">
                   {it.neighborhood ?? "—"}
                 </div>
-                {it.listingUrl && (
-                  <a
-                    href={it.listingUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
+                {it.listingUrl ? <a
                     className="text-xs text-faint hover:text-muted transition-colors"
+                    href={it.listingUrl}
+                    rel="noopener noreferrer"
+                    target="_blank"
                   >
                     {HE.detail.viewOnYad2}
-                  </a>
-                )}
+                  </a> : null}
               </div>
               <div className="flex items-center gap-2 whitespace-nowrap">
-                {showDelta && it.delta != null && (
-                  <span className="text-xs font-medium text-success tabular-nums">
+                {showDelta && it.delta != null ? <span className="text-xs font-medium text-success tabular-nums">
                     {formatPrice(it.delta)}
-                  </span>
-                )}
+                  </span> : null}
                 <span className="text-sm font-semibold tabular-nums text-foreground">
                   {formatPrice(it.price)}
                 </span>
-                {it.listingId && (
-                  <Link
-                    href={`/listings/${encodeURIComponent(it.listingId)}`}
+                {it.listingId ? <Link
                     className="text-xs text-accent hover:underline"
+                    href={`/listings/${encodeURIComponent(it.listingId)}`}
                   >
                     {HE.detail.details}
-                  </Link>
-                )}
+                  </Link> : null}
               </div>
             </li>
           ))}

@@ -46,9 +46,9 @@ export default async function DashboardPage() {
         <KpiCard label={HE.dashboard.maxPrice} value={formatPrice(latest.maxPrice)} />
         <KpiCard
           label={HE.dashboard.trendVs7d}
-          value={t == null ? "—" : formatPercent(t)}
-          tone={trendTone}
           sub={t == null ? HE.dashboard.notEnoughData : undefined}
+          tone={trendTone}
+          value={t == null ? "—" : formatPercent(t)}
         />
       </div>
 
@@ -61,15 +61,15 @@ export default async function DashboardPage() {
 
       <div className="grid gap-4 lg:grid-cols-2">
         <SummaryList
-          title={HE.dashboard.cheapest}
-          items={latest.topListings}
           empty={HE.dashboard.noListings}
+          items={latest.topListings}
+          title={HE.dashboard.cheapest}
         />
         <SummaryList
-          title={HE.dashboard.priceDrops}
-          items={latest.priceDrops}
           empty={HE.dashboard.noPriceDrops}
+          items={latest.priceDrops}
           showDelta
+          title={HE.dashboard.priceDrops}
         />
       </div>
     </div>

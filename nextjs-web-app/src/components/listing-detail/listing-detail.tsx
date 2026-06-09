@@ -1,3 +1,5 @@
+import Image from "next/image";
+
 import { FeatureChips } from "@/components/listing-detail/feature-chips";
 import { ListingMetaEditor } from "@/components/listing-detail/listing-meta-editor";
 import { PriceSparkline } from "@/components/listing-detail/price-sparkline";
@@ -6,7 +8,7 @@ import { formatPrice, formatRooms, formatSqm } from "@/lib/format";
 import { HE } from "@/locales/he";
 import type { Listing } from "@/lib/types";
 
-export function ListingDetail({ listing }: { listing: Listing }) {
+export const ListingDetail = ({ listing }: { listing: Listing }) => {
   const facts: Array<[string, string]> = [
     [HE.detail.rooms, formatRooms(listing.rooms)],
     [HE.detail.area, formatSqm(listing.sqm)],
@@ -26,25 +28,26 @@ export function ListingDetail({ listing }: { listing: Listing }) {
           {[listing.neighborhood, listing.city].filter(Boolean).join(` ${HE.detail.separator} `) ||
             "—"}
         </div>
-        {listing.address && (
-          <div className="text-sm text-muted">{listing.address}</div>
-        )}
+        {listing.address ? <div className="text-sm text-muted">{listing.address}</div> : null}
       </header>
 
-      {listing.thumbnailUrl && (
-        // eslint-disable-next-line @next/next/no-img-element -- external Yad2 CDN; avoid next/image remote config
-        <img
-          src={listing.thumbnailUrl}
-          alt={listing.address ?? HE.detail.propertyPhoto}
-          referrerPolicy="no-referrer"
-          loading="lazy"
-          className="h-56 w-full rounded-lg object-cover"
-        />
-      )}
+      {listing.thumbnailUrl ? (
+        <div className="relative h-56 w-full overflow-hidden rounded-lg">
+          <Image
+            alt={listing.address ?? HE.detail.propertyPhoto}
+            className="object-cover"
+            fill
+            referrerPolicy="no-referrer"
+            sizes="(max-width: 640px) 100vw, 672px"
+            src={listing.thumbnailUrl}
+            unoptimized
+          />
+        </div>
+      ) : null}
 
       <dl className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-3">
         {facts.map(([k, v]) => (
-          <div key={k} className="flex flex-col">
+          <div className="flex flex-col" key={k}>
             <dt className="text-xs text-faint">{k}</dt>
             <dd className="text-sm text-foreground">{v}</dd>
           </div>
@@ -52,14 +55,12 @@ export function ListingDetail({ listing }: { listing: Listing }) {
       </dl>
 
       <div className="flex flex-wrap gap-2">
-        {listing.phone && (
-          <a
-            href={`tel:${listing.phone}`}
+        {listing.phone ? <a
             className="rounded-md bg-accent px-3 py-2 text-sm font-medium text-accent-fg hover:bg-accent-hover transition-colors"
+            href={`tel:${listing.phone}`}
           >
             📞 {listing.phone}
-          </a>
-        )}
+          </a> : null}
         <ListingActionLinks listing={listing} size="md" />
       </div>
 
@@ -73,16 +74,14 @@ export function ListingDetail({ listing }: { listing: Listing }) {
       <section className="space-y-2">
         <h3 className="text-sm font-semibold text-muted">{HE.detail.priceHistory}</h3>
         <PriceSparkline history={listing.priceHistory} />
-        {listing.priceHistory.length > 1 && (
-          <ul className="text-xs text-muted">
+        {listing.priceHistory.length > 1 ? <ul className="text-xs text-muted">
             {listing.priceHistory.map((h, i) => (
-              <li key={`${h.date}-${i}`} className="flex justify-between">
+              <li className="flex justify-between" key={`${h.date}-${i}`}>
                 <span>{h.date}</span>
                 <span className="tabular-nums">{formatPrice(h.price)}</span>
               </li>
             ))}
-          </ul>
-        )}
+          </ul> : null}
       </section>
 
       <p className="text-xs text-faint">

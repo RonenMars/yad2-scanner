@@ -19,26 +19,22 @@ export const ListingActionLinks = ({
 
   return (
     <>
-      {listing.listingUrl && (
-        <a
-          href={listing.listingUrl}
-          target="_blank"
-          rel="noopener noreferrer"
+      {listing.listingUrl ? <a
           className={cls}
+          href={listing.listingUrl}
+          rel="noopener noreferrer"
+          target="_blank"
         >
           🔗 {HE.detail.viewOnYad2}
-        </a>
-      )}
-      {listing.mapUrl && (
-        <a
-          href={listing.mapUrl}
-          target="_blank"
-          rel="noopener noreferrer"
+        </a> : null}
+      {listing.mapUrl ? <a
           className={cls}
+          href={listing.mapUrl}
+          rel="noopener noreferrer"
+          target="_blank"
         >
           🗺️ {HE.detail.viewMap}
-        </a>
-      )}
+        </a> : null}
     </>
   );
 }

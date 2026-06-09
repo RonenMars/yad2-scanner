@@ -5,13 +5,13 @@ import { useEffect } from "react";
 import { HE } from "@/locales/he";
 
 /** Slide-over panel driven by the parent's onClose callback. */
-export function Drawer({
+export const Drawer = ({
   children,
   onClose,
 }: {
   children: React.ReactNode;
   onClose: () => void;
-}) {
+}) => {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
@@ -27,24 +27,24 @@ export function Drawer({
   return (
     <div className="fixed inset-0 z-50">
       <div
+        aria-hidden
         className="absolute inset-0 bg-black/60 backdrop-blur-sm"
         onClick={onClose}
-        aria-hidden
       />
       <div
-        role="dialog"
         aria-modal="true"
         className="absolute inset-y-0 start-0 flex w-full max-w-lg flex-col bg-surface shadow-2xl"
+        role="dialog"
       >
         <div className="flex items-center justify-between border-b border-border px-5 py-3">
           <span className="text-sm font-medium text-muted">
             {HE.drawer.title}
           </span>
           <button
-            type="button"
-            onClick={onClose}
             aria-label={HE.meta.close}
             className="rounded-md p-1 text-muted hover:bg-surface-raised hover:text-foreground transition-colors"
+            onClick={onClose}
+            type="button"
           >
             ✕
           </button>

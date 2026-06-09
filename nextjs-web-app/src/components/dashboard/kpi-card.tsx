@@ -1,4 +1,4 @@
-export function KpiCard({
+export const KpiCard = ({
 	label,
 	value,
 	sub,
@@ -8,7 +8,7 @@ export function KpiCard({
 	value: string;
 	sub?: string;
 	tone?: "default" | "up" | "down";
-}) {
+}) => {
 	const valueColor =
 		tone === "up"
 			? "text-danger"
@@ -22,7 +22,7 @@ export function KpiCard({
 			<div className={`mt-1 text-2xl font-bold tabular-nums ${valueColor}`}>
 				{value}
 			</div>
-			{sub && <div className="mt-0.5 text-xs text-faint">{sub}</div>}
+			{sub ? <div className="mt-0.5 text-xs text-faint">{sub}</div> : null}
 		</div>
 	);
 }

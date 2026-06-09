@@ -25,10 +25,10 @@ async function fetchPage(
   return res.json();
 }
 
-export function ListingsExplorer({
+export const ListingsExplorer = ({
   initialPage,
   initialParams,
-  initialFilters,
+  initialFilters: _initialFilters,
   initialSort,
   facets,
 }: {
@@ -37,7 +37,7 @@ export function ListingsExplorer({
   initialFilters: ListingFilters;
   initialSort?: ListingSort;
   facets: FilterFacets;
-}) {
+}) => {
   const [filters, setFilters] = useState<ListingFilters>({});
   const [sort, setSort] = useState<ListingSort | undefined>(initialSort);
 
@@ -75,22 +75,22 @@ export function ListingsExplorer({
   return (
     <div className="flex flex-col gap-4">
       <FilterBar
-        filters={filters}
         facets={facets}
-        onChange={setFilters}
-        total={items.length}
+        filters={filters}
         hasMore={Boolean(query.hasNextPage)}
         loading={query.isFetching}
+        onChange={setFilters}
+        total={items.length}
       />
       <VirtualTable
-        items={items}
-        sort={sort}
-        onSortChange={setSort}
+        fetchNextPage={query.fetchNextPage}
         hasNextPage={Boolean(query.hasNextPage)}
+        isError={query.isError}
         isFetching={query.isFetching}
         isFetchingNextPage={query.isFetchingNextPage}
-        fetchNextPage={query.fetchNextPage}
-        isError={query.isError}
+        items={items}
+        onSortChange={setSort}
+        sort={sort}
       />
       <Suspense>
         <ListingDrawer />

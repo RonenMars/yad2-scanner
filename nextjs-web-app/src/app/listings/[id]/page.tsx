@@ -19,8 +19,8 @@ export default async function ListingPage({
 	return (
 		<div className="mx-auto max-w-2xl">
 			<Link
-				href="/listings"
 				className="mb-4 inline-block text-sm text-muted hover:text-foreground transition-colors"
+				href="/listings"
 			>
 				{HE.nav.backToListings}
 			</Link>

@@ -2,6 +2,7 @@ import { defineConfig, globalIgnores } from "eslint/config";
 import { createRequire } from "module";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
+import importPlugin from "eslint-plugin-import";
 
 const require = createRequire(import.meta.url);
 const localRules = require("./eslint-local-rules.cjs");
@@ -43,8 +44,10 @@ const eslintConfig = defineConfig([
 		"out/**",
 		"build/**",
 		"next-env.d.ts",
+		"eslint-local-rules.cjs",
 	]),
 	{
+		plugins: { import: importPlugin },
 		rules: {
 			"@typescript-eslint/no-unused-vars": [
 				"warn",
@@ -104,6 +107,16 @@ const eslintConfig = defineConfig([
 			"local-rules/no-extra-classname-spaces": "error",
 			"local-rules/no-abbreviations": "error",
 		},
+	},
+	// CLI scripts legitimately use console
+	{
+		files: ["scripts/**"],
+		rules: { "no-console": "off" },
+	},
+	// Next.js App Router route files conventionally use export default function
+	{
+		files: ["src/app/**/*.tsx"],
+		rules: { "react/function-component-definition": "off" },
 	},
 ]);
 

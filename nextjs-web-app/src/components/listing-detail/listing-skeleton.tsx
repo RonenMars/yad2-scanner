@@ -1,10 +1,10 @@
-function Bone({ className }: { className?: string }) {
+const Bone = ({ className }: { className?: string }) => {
   return (
     <div className={`animate-pulse rounded bg-surface-raised ${className ?? ""}`} />
   );
 }
 
-export function ListingSkeleton() {
+export const ListingSkeleton = () => {
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-3">
@@ -14,7 +14,7 @@ export function ListingSkeleton() {
       <Bone className="h-8 w-32" />
       <div className="grid grid-cols-2 gap-3">
         {Array.from({ length: 6 }).map((_, i) => (
-          <div key={i} className="space-y-1">
+          <div className="space-y-1" key={i}>
             <Bone className="h-3 w-16" />
             <Bone className="h-4 w-24" />
           </div>

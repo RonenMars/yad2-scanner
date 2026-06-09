@@ -70,7 +70,7 @@ export const StatusCell = ({ listing }: { listing: Listing }) => {
 				value={status}
 			>
 				{STATUS_OPTIONS.map((o) => (
-					<option key={o.value} value={o.value} className={o.chipClass}>
+					<option className={o.chipClass} key={o.value} value={o.value}>
 						{o.label}
 					</option>
 				))}

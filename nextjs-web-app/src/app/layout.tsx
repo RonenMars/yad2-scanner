@@ -28,30 +28,30 @@ export default function RootLayout({
 }>) {
 	return (
 		<html
-			lang="he"
-			dir="rtl"
 			className={`${geistSans.variable} ${geistMono.variable} h-full antialiased [scrollbar-gutter:stable]`}
+			dir="rtl"
+			lang="he"
 		>
 			<body className="min-h-full flex flex-col bg-background text-foreground">
 				<Providers>
 					<header className="sticky top-0 z-20 border-b border-border bg-surface/90 backdrop-blur">
 						<nav className="mx-auto flex h-14 max-w-7xl items-center gap-6 px-4">
 							<Link
-								href="/listings"
 								className="flex items-center gap-2 font-semibold tracking-tight text-foreground mr-1.5"
+								href="/listings"
 							>
 								<BoubikBaitLogo size={24} />
 								<span>{HE.nav.brand}</span>
 							</Link>
 							<Link
-								href="/listings"
 								className="text-sm text-muted hover:text-foreground transition-colors"
+								href="/listings"
 							>
 								{HE.nav.listings}
 							</Link>
 							<Link
-								href="/dashboard"
 								className="text-sm text-muted hover:text-foreground transition-colors"
+								href="/dashboard"
 							>
 								{HE.nav.dashboard}
 							</Link>

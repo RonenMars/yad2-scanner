@@ -12,7 +12,7 @@ import {
 import { formatPrice } from "@/lib/format";
 import type { PriceSnapshot } from "@/lib/types";
 
-export function PriceSparkline({ history }: { history: PriceSnapshot[] }) {
+export const PriceSparkline = ({ history }: { history: PriceSnapshot[] }) => {
   const data = history.filter((h) => h.price != null);
 
   if (data.length < 2) {
@@ -33,26 +33,24 @@ export function PriceSparkline({ history }: { history: PriceSnapshot[] }) {
 
   return (
     <div className="h-32 w-full" dir="ltr">
-      <ResponsiveContainer width="100%" height="100%">
+      <ResponsiveContainer height="100%" width="100%">
         <LineChart data={data} margin={{ top: 8, right: 8, bottom: 8, left: 8 }}>
           <XAxis
-            dataKey="date"
-            tick={{ fontSize: 11, fill: "#7f92ab" }}
-            minTickGap={24}
             axisLine={{ stroke: "#1e2d40" }}
+            dataKey="date"
+            minTickGap={24}
+            tick={{ fontSize: 11, fill: "#7f92ab" }}
             tickLine={{ stroke: "#1e2d40" }}
           />
           <YAxis
-            width={56}
-            tick={{ fontSize: 11, fill: "#7f92ab" }}
-            domain={["dataMin", "dataMax"]}
-            tickFormatter={(v) => formatPrice(v as number)}
             axisLine={{ stroke: "#1e2d40" }}
+            domain={["dataMin", "dataMax"]}
+            tick={{ fontSize: 11, fill: "#7f92ab" }}
+            tickFormatter={(v) => formatPrice(v as number)}
             tickLine={{ stroke: "#1e2d40" }}
+            width={56}
           />
           <Tooltip
-            formatter={(v) => [formatPrice(v as number), "מחיר"]}
-            labelStyle={{ direction: "rtl", color: "#7f92ab" }}
             contentStyle={{
               background: "#0f1623",
               border: "1px solid #1e2d40",
@@ -60,13 +58,15 @@ export function PriceSparkline({ history }: { history: PriceSnapshot[] }) {
               color: "#e2e8f0",
               fontSize: 12,
             }}
+            formatter={(v) => [formatPrice(v as number), "מחיר"]}
+            labelStyle={{ direction: "rtl", color: "#7f92ab" }}
           />
           <Line
-            type="monotone"
             dataKey="price"
+            dot={{ r: 3, fill: color }}
             stroke={color}
             strokeWidth={2}
-            dot={{ r: 3, fill: color }}
+            type="monotone"
           />
         </LineChart>
       </ResponsiveContainer>

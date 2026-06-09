@@ -14,13 +14,13 @@ import type { Listing } from "@/lib/types";
  * `listing.comments` reflects the latest on the next render. Shared by the
  * table's inline popover and the drawer editor.
  */
-export function CommentThread({
+export const CommentThread = ({
 	listing,
 	autoFocus,
 }: {
 	listing: Listing;
 	autoFocus?: boolean;
-}) {
+}) => {
 	const { addComment, removeComment, pending, error } = useMetaSaver();
 	const [draft, setDraft] = useState("");
 	const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -46,12 +46,12 @@ export function CommentThread({
 		<div className="space-y-2">
 			<div className="flex flex-col gap-1">
 				<textarea
-					ref={textareaRef}
-					value={draft}
-					onChange={(e) => setDraft(e.target.value)}
-					rows={2}
-					placeholder={HE.meta.addNotePlaceholder}
 					className="resize-y rounded-md border border-border bg-surface px-2 py-1.5 text-sm text-foreground placeholder:text-faint focus:outline-none focus:ring-2 focus:ring-accent"
+					onChange={(e) => setDraft(e.target.value)}
+					placeholder={HE.meta.addNotePlaceholder}
+					ref={textareaRef}
+					rows={2}
+					value={draft}
 				/>
 				<div className="flex items-center justify-between gap-2">
 					{error ? (
@@ -60,31 +60,30 @@ export function CommentThread({
 						<span />
 					)}
 					<button
-						type="button"
-						onClick={onAdd}
-						disabled={pending || !draft.trim()}
 						className="rounded-md bg-accent px-2 py-1 text-xs font-medium text-accent-fg hover:bg-accent-hover transition-colors disabled:opacity-40 mt-2"
+						disabled={pending || !draft.trim()}
+						onClick={onAdd}
+						type="button"
 					>
 						{HE.meta.add}
 					</button>
 				</div>
 			</div>
 
-			{comments.length > 0 && (
-				<ul className="max-h-60 space-y-1.5 overflow-y-auto">
+			{comments.length > 0 ? <ul className="max-h-60 space-y-1.5 overflow-y-auto">
 					{comments.map((c) => (
 						<li
-							key={c.id}
 							className="group rounded-md bg-surface px-2 py-1.5 text-sm text-foreground border border-border"
+							key={c.id}
 						>
 							<div className="flex items-start justify-between gap-2">
 								<p className="whitespace-pre-wrap break-words">{c.body}</p>
 								<button
-									type="button"
-									onClick={() => removeComment(listingId, c.id)}
-									disabled={pending || c.id === "legacy"}
 									aria-label={HE.meta.deleteNote}
 									className="shrink-0 rounded p-0.5 text-faint hover:bg-border hover:text-muted transition-colors disabled:opacity-0"
+									disabled={pending || c.id === "legacy"}
+									onClick={() => removeComment(listingId, c.id)}
+									type="button"
 								>
 									✕
 								</button>
@@ -94,8 +93,7 @@ export function CommentThread({
 							</time>
 						</li>
 					))}
-				</ul>
-			)}
+				</ul> : null}
 		</div>
 	);
 }
