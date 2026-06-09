@@ -77,7 +77,7 @@ export const HE = {
     viewFull: "פרטים מלאים ←",
   },
   nav: {
-    brand: "יד2 · דירות",
+    brand: "Boubik-Bait",
     listings: "רשימה",
     dashboard: "סיכום יומי",
     backToListings: "→ חזרה לרשימה",

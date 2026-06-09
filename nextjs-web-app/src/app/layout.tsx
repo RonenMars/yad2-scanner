@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { Providers } from "@/components/providers";
+import { BoubikBaitLogo } from "@/components/boubik-bait-logo";
 import { HE } from "@/locales/he";
 
 const geistSans = Geist({
@@ -37,9 +38,10 @@ export default function RootLayout({
 						<nav className="mx-auto flex h-14 max-w-7xl items-center gap-6 px-4">
 							<Link
 								href="/listings"
-								className="font-semibold tracking-tight text-foreground mr-1.5"
+								className="flex items-center gap-2 font-semibold tracking-tight text-foreground mr-1.5"
 							>
-								{HE.nav.brand}
+								<BoubikBaitLogo size={24} />
+								<span>{HE.nav.brand}</span>
 							</Link>
 							<Link
 								href="/listings"
