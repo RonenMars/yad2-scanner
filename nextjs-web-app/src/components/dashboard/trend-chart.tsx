@@ -23,7 +23,7 @@ export interface TrendPoint {
 export function TrendChart({ data }: { data: TrendPoint[] }) {
   if (data.length < 2) {
     return (
-      <div className="flex h-64 items-center justify-center text-sm text-zinc-500">
+      <div className="flex h-64 items-center justify-center text-sm text-zinc-700">
         {HE.chart.notEnoughData}
       </div>
     );

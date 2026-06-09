@@ -1,18 +1,20 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 
 import { HE } from "@/locales/he";
 
-/** Slide-over panel used to render an intercepted listing route as a modal. */
-export function Drawer({ children }: { children: React.ReactNode }) {
-  const router = useRouter();
-  const close = () => router.back();
-
+/** Slide-over panel driven by the parent's onClose callback. */
+export function Drawer({
+  children,
+  onClose,
+}: {
+  children: React.ReactNode;
+  onClose: () => void;
+}) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") router.back();
+      if (e.key === "Escape") onClose();
     };
     document.addEventListener("keydown", onKey);
     document.body.style.overflow = "hidden";
@@ -20,13 +22,13 @@ export function Drawer({ children }: { children: React.ReactNode }) {
       document.removeEventListener("keydown", onKey);
       document.body.style.overflow = "";
     };
-  }, [router]);
+  }, [onClose]);
 
   return (
     <div className="fixed inset-0 z-50">
       <div
         className="absolute inset-0 bg-black/40 backdrop-blur-sm"
-        onClick={close}
+        onClick={onClose}
         aria-hidden
       />
       <div
@@ -35,12 +37,14 @@ export function Drawer({ children }: { children: React.ReactNode }) {
         className="absolute inset-y-0 start-0 flex w-full max-w-lg flex-col bg-white shadow-2xl"
       >
         <div className="flex items-center justify-between border-b border-zinc-200 px-5 py-3">
-          <span className="text-sm font-medium text-zinc-500">{HE.drawer.title}</span>
+          <span className="text-sm font-medium text-zinc-700">
+            {HE.drawer.title}
+          </span>
           <button
             type="button"
-            onClick={close}
+            onClick={onClose}
             aria-label={HE.meta.close}
-            className="rounded-md p-1 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900"
+            className="rounded-md p-1 text-zinc-700 hover:bg-zinc-100 hover:text-zinc-900"
           >
             ✕
           </button>

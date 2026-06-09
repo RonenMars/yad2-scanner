@@ -56,7 +56,7 @@ export function StatusCell({ listing }: { listing: Listing }) {
 
 	return (
 		<div
-			className="flex items-center gap-1"
+			className="flex h-full w-full items-center gap-1 px-3"
 			onClick={swallow}
 			onMouseDown={(e) => e.stopPropagation()}
 		>

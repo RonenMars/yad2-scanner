@@ -26,7 +26,7 @@ export function ListingDetail({ listing }: { listing: Listing }) {
             "—"}
         </div>
         {listing.address && (
-          <div className="text-sm text-zinc-500">{listing.address}</div>
+          <div className="text-sm text-zinc-700">{listing.address}</div>
         )}
       </header>
 
@@ -92,7 +92,7 @@ export function ListingDetail({ listing }: { listing: Listing }) {
         <h3 className="text-sm font-semibold text-zinc-700">{HE.detail.priceHistory}</h3>
         <PriceSparkline history={listing.priceHistory} />
         {listing.priceHistory.length > 1 && (
-          <ul className="text-xs text-zinc-500">
+          <ul className="text-xs text-zinc-700">
             {listing.priceHistory.map((h, i) => (
               <li key={`${h.date}-${i}`} className="flex justify-between">
                 <span>{h.date}</span>

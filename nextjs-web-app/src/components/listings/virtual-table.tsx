@@ -11,6 +11,7 @@ import {
 } from "@tanstack/react-table";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type RefObject } from "react";
 
 import { MetaPopover } from "@/components/listings/meta-popover";
@@ -127,8 +128,8 @@ const COLUMNS: ColumnDef<Listing, any>[] = [
 					autoFocusInput={!hasComments}
 					className={
 						hasComments
-							? "w-full cursor-pointer truncate text-start hover:text-zinc-900"
-							: "flex w-full cursor-pointer items-center gap-1 text-start text-zinc-600 hover:text-zinc-800"
+							? "h-full w-full cursor-pointer truncate px-3 text-start hover:text-zinc-900"
+							: "flex h-full w-full cursor-pointer items-center gap-1 px-3 text-start text-zinc-600 hover:text-zinc-800"
 					}
 				>
 					{hasComments ? <>💬 {preview}</> : <>+ {HE.meta.addComment}</>}
@@ -244,8 +245,8 @@ function ExpandedRow({
 					autoFocusInput={!hasComments}
 					className={
 						hasComments
-							? "flex-1 truncate text-end italic hover:text-zinc-900"
-							: "flex flex-1 cursor-pointer items-center justify-end gap-1 text-zinc-600 hover:text-zinc-800"
+							? "flex-1 truncate text-start sm:text-end italic hover:text-zinc-900"
+							: "flex flex-1 cursor-pointer items-center justify-start sm:justify-end gap-1 text-zinc-600 hover:text-zinc-800"
 					}
 				>
 					{hasComments ? <>💬 {latestComment}</> : <>+ {HE.meta.addComment}</>}
@@ -317,6 +318,7 @@ export function VirtualTable({
 	fetchNextPage: () => void;
 	isError: boolean;
 }) {
+	const router = useRouter();
 	const parentRef = useRef<HTMLDivElement>(null);
 	const containerRef = useRef<HTMLDivElement>(null);
 	const containerWidth = useContainerWidth(containerRef);
@@ -324,6 +326,12 @@ export function VirtualTable({
 	const isCommentVisible = columnVisibility.comment !== false;
 	const sortingState = toSortingState(sort);
 	const [expandedId, setExpandedId] = useState<string | null>(null);
+
+	const openModal = (listingId: string) => {
+		const sp = new URLSearchParams(window.location.search);
+		sp.set("modal", listingId);
+		router.push(`/listings?${sp.toString()}`, { scroll: false });
+	};
 
 	const table = useReactTable({
 		data: items,
@@ -468,9 +476,11 @@ export function VirtualTable({
 											{row.getVisibleCells().map((cell) => (
 												<div
 													key={cell.id}
-													className={`truncate px-3 ${alignClass(
-														cell.column.columnDef.meta?.align,
-													)}`}
+													className={
+														cell.column.id === "comment" || cell.column.id === "status"
+															? "flex items-stretch"
+															: `truncate px-3 ${alignClass(cell.column.columnDef.meta?.align)}`
+													}
 												>
 													{flexRender(
 														cell.column.columnDef.cell,
@@ -508,17 +518,24 @@ export function VirtualTable({
 											)}
 										</div>
 									) : (
-										<Link
+										<div
 											key={l.id}
-											href={href ?? "#"}
-											scroll={false}
 											data-index={vi.index}
 											ref={virtualizer.measureElement}
+											role="button"
+											tabIndex={0}
+											onClick={() => listingId && openModal(listingId)}
+											onKeyDown={(e) => {
+												if (e.key === "Enter" || e.key === " ") {
+													e.preventDefault();
+													if (listingId) openModal(listingId);
+												}
+											}}
 											style={style}
-											className="block border-b border-zinc-100 hover:bg-zinc-50"
+											className="cursor-pointer border-b border-zinc-100 outline-none hover:bg-zinc-50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-zinc-400"
 										>
 											{cells}
-										</Link>
+										</div>
 									);
 								})}
 							</div>

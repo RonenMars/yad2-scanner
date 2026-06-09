@@ -1,9 +1,10 @@
 "use client";
 
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, Suspense } from "react";
 
 import { FilterBar } from "@/components/listings/filter-bar";
+import { ListingDrawer } from "@/components/listings/listing-drawer";
 import { VirtualTable } from "@/components/listings/virtual-table";
 import { buildListingParams } from "@/lib/listing-params";
 import type {
@@ -91,6 +92,9 @@ export function ListingsExplorer({
         fetchNextPage={query.fetchNextPage}
         isError={query.isError}
       />
+      <Suspense>
+        <ListingDrawer />
+      </Suspense>
     </div>
   );
 }

@@ -15,7 +15,7 @@ export default async function DashboardPage() {
 
   if (!latest) {
     return (
-      <div className="rounded-lg border border-zinc-200 bg-white p-8 text-center text-zinc-500">
+      <div className="rounded-lg border border-zinc-200 bg-white p-8 text-center text-zinc-700">
         {HE.dashboard.noData}
       </div>
     );
@@ -36,7 +36,7 @@ export default async function DashboardPage() {
     <div className="space-y-6">
       <header className="flex items-baseline justify-between">
         <h1 className="text-lg font-semibold text-zinc-900">{HE.nav.dashboard}</h1>
-        <span className="text-sm text-zinc-500">{latest.summaryDate}</span>
+        <span className="text-sm text-zinc-700">{latest.summaryDate}</span>
       </header>
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">

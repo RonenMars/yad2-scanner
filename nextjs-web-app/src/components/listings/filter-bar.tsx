@@ -104,7 +104,7 @@ export function FilterBar({
             </span>
           )}
         </span>
-        <span className="text-xs text-zinc-500">
+        <span className="text-xs text-zinc-700">
           {loading ? HE.filter.loading : HE.filter.results(total, hasMore)}
         </span>
       </button>
@@ -195,7 +195,7 @@ export function FilterBar({
           </div>
 
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <span className="text-xs text-zinc-500">{HE.filter.trackingStatus}</span>
+            <span className="text-xs text-zinc-700">{HE.filter.trackingStatus}</span>
             {STATUS_OPTIONS.map((o) => {
               const on = filters.status?.includes(o.value) ?? false;
               return (
@@ -232,7 +232,7 @@ function Select({
   onChange: (v: string) => void;
 }) {
   return (
-    <label className="flex flex-col gap-1 text-xs text-zinc-500">
+    <label className="flex flex-col gap-1 text-xs text-zinc-700">
       {label}
       <select
         value={value}
@@ -266,7 +266,7 @@ function Range({
   onMax: (v: number | undefined) => void;
 }) {
   return (
-    <div className="flex flex-col gap-1 text-xs text-zinc-500">
+    <div className="flex flex-col gap-1 text-xs text-zinc-700">
       {label}
       <div className="flex items-center gap-1">
         <NumberInput value={min} step={step} placeholder={HE.filter.rangeFrom} onCommit={onMin} />
