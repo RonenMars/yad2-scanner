@@ -213,20 +213,27 @@ ffmpeg/ffprobe are auto-located even off-PATH (winget shim). Disk grows over tim
 
 ---
 
-## Scheduling (unattended, every 3h + 08:30)
+## Scheduling (unattended, every 3h + 08:30 + 23:00)
 
 Three preconfigured definitions, one per OS — all fire on the same cadence
-(00,03,06,09,12,15,18,21 + a dedicated 08:30). Set the machine's timezone to
-**Asia/Jerusalem** so the triggers line up with the app's internal quiet-hours
-logic.
+(00,03,06,09,12,15,18,21 + dedicated 08:30 and 23:00 triggers). Set the
+machine's timezone to **Asia/Jerusalem** so the triggers line up with the
+app's internal quiet-hours logic.
 
 **Windows — Task Scheduler (`task.xml`):** preconfigured (UserId `PC`, the venv
 python, project paths, runs logged-on-or-not, `WakeToRun`, `StartWhenAvailable`,
-`RestartOnFailure`). Import in an **elevated** shell (prompts for your password
-so it can run logged-off):
+`RestartOnFailure`). Use **`reschedule.ps1`** to install or reinstall — it
+handles delete + import + credential prompt in one step:
 
 ```powershell
-schtasks /Create /TN "Yad2 Scanner" /XML "C:\Users\PC\Desktop\dev\yad2-scanner\task.xml" /RU PC /RP "*"
+# From an elevated PowerShell 7 prompt:
+.\reschedule.ps1              # plain .env (task.xml)
+.\reschedule.ps1 -Mode op     # 1Password secrets (task.op.xml)
+.\reschedule.ps1 -Mode test   # 15-min test cycle (task.test.xml)
+
+# Override the run schedule on the fly (cron minute+hour fields; semicolon-separated):
+.\reschedule.ps1 -Cron "0 0,3,6,9,12,15,18,21 * * *;30 8 * * *;0 23 * * *"
+
 schtasks /Query /TN "Yad2 Scanner"
 schtasks /Run   /TN "Yad2 Scanner"   # smoke-test once; check scan.log + Telegram
 ```
@@ -245,12 +252,12 @@ A LaunchAgent runs only while you're logged in — for an always-on headless Mac
 enable automatic login or promote it to a `/Library/LaunchDaemons` daemon.
 
 **Linux — cron (`crontab.example`):** edit the paths, then `crontab crontab.example`
-(or paste the two job lines into `crontab -e`). Plain cron does **not** catch up
+(or paste the three job lines into `crontab -e`). Plain cron does **not** catch up
 runs missed while the box was off — for that, use a **systemd timer** with
 `Persistent=true` (add `WakeSystem=true` to wake the machine), the true
 equivalent of the Windows `StartWhenAvailable` + `WakeToRun`.
 
-Quiet hours **22:00–08:30** (Asia/Jerusalem): it scrapes + saves but suppresses
+Quiet hours **23:30–08:30** (Asia/Jerusalem): it scrapes + saves but suppresses
 all notifications; the first non-quiet run flushes the accumulated batch (titled
 🌅 סיכום לילה). `>5` new → one consolidated Telegram + one HTML email; `≤5` →
 individual messages. Logs to `scan.log` (rotating 5 MB ×3); import-time stderr to
@@ -335,8 +342,9 @@ the plaintext `.env` can be deleted — secrets then come only from 1Password.
 | `notifier.py` | Telegram + Gmail delivery, message formatting |
 | `summarizer.py` | 21:00 daily summary |
 | `task.xml` / `task.op.xml` | Windows Task Scheduler definition (+ `op run` variant) |
-| `com.yad2.scanner.plist` | macOS launchd agent (every 3h + 08:30) |
-| `crontab.example` | Linux cron schedule (every 3h + 08:30) |
+| `reschedule.ps1` | Reinstall the Windows task; `-Mode` selects XML, `-Cron` overrides triggers |
+| `com.yad2.scanner.plist` | macOS launchd agent (every 3h + 08:30 + 23:00) |
+| `crontab.example` | Linux cron schedule (every 3h + 08:30 + 23:00) |
 | `setup_neon.ps1` / `setup_neon.sh` | create/reuse the Neon project, write `DATABASE_URL` |
 
 ---
