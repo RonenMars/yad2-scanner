@@ -99,8 +99,31 @@ export function FilterBar({
             {HE.filter.heading}
           </span>
           {activeCount > 0 && (
-            <span className="rounded-full bg-accent px-2 py-0.5 text-xs text-accent-fg">
-              {activeCount}
+            <span className="relative">
+              <span className="rounded-full bg-accent px-2 py-0.5 text-xs text-accent-fg">
+                {activeCount}
+              </span>
+              {active && (
+                <span
+                  role="button"
+                  tabIndex={0}
+                  aria-label={HE.filter.clearFilter}
+                  onClick={(e) => { e.stopPropagation(); clear(); }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.stopPropagation();
+                      e.preventDefault();
+                      clear();
+                    }
+                  }}
+                  className="absolute top-1/2 -translate-y-[42%] right-full -translate-x-1 me-1 cursor-pointer rounded-full p-0.5 text-muted transition-colors hover:text-foreground"
+                >
+                  <svg viewBox="0 0 16 16" aria-hidden="true" className="h-3 w-3">
+                    <line x1="4" y1="4" x2="12" y2="12" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+                    <line x1="12" y1="4" x2="4" y2="12" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+                  </svg>
+                </span>
+              )}
             </span>
           )}
         </span>

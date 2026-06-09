@@ -38,7 +38,7 @@ export function ListingsExplorer({
   initialSort?: ListingSort;
   facets: FilterFacets;
 }) {
-  const [filters, setFilters] = useState<ListingFilters>(initialFilters);
+  const [filters, setFilters] = useState<ListingFilters>({});
   const [sort, setSort] = useState<ListingSort | undefined>(initialSort);
 
   const params = useMemo(

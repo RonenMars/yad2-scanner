@@ -26,7 +26,7 @@ import { HE } from "@/locales/he";
 import type { Listing, ListingSort, SortField } from "@/lib/types";
 
 // ─── Sort/filter progress bar ────────────────────────────────────────────────
-const FILL_MS = 1500;
+const FILL_MS = 0;
 
 function SortProgressBar({ active }: { active: boolean }) {
 	// Initialize from current prop so an in-progress fetch on mount is visible.
@@ -347,6 +347,40 @@ function ExpandedRow({
 	);
 }
 
+// ─── Table skeleton overlay ──────────────────────────────────────────────────
+const SKELETON_ROWS = [
+	[40, 24, 56, 24, 80, 80],
+	[32, 24, 44, 24, 96, 80],
+	[48, 20, 36, 36, 72, 80],
+	[36, 24, 60, 28, 88, 80],
+	[44, 24, 28, 40, 80, 80],
+	[40, 28, 52, 24, 96, 80],
+	[32, 24, 40, 36, 76, 80],
+	[48, 20, 48, 28, 84, 80],
+] as const;
+
+function SkeletonRows() {
+	return (
+		<div className="absolute inset-0 overflow-hidden bg-surface/85 backdrop-blur-[1px]">
+			{SKELETON_ROWS.map((widths, i) => (
+				<div
+					key={i}
+					className="flex items-center gap-3 border-b border-border px-4"
+					style={{ height: ROW_HEIGHT }}
+				>
+					{widths.map((w, j) => (
+						<div
+							key={j}
+							className="h-2.5 animate-pulse rounded-full bg-surface-raised"
+							style={{ width: w }}
+						/>
+					))}
+				</div>
+			))}
+		</div>
+	);
+}
+
 // ─── Component ───────────────────────────────────────────────────────────────
 export function VirtualTable({
 	items,
@@ -375,6 +409,14 @@ export function VirtualTable({
 	const isCommentVisible = columnVisibility.comment !== false;
 	const sortingState = toSortingState(sort);
 	const [expandedId, setExpandedId] = useState<string | null>(null);
+
+	// Show the progress bar for FILL_MS on every mount (covers page-reload case
+	// where isFetching is false on first render because initialData is already set).
+	const [mountLoading, setMountLoading] = useState(true);
+	useEffect(() => {
+		const t = setTimeout(() => setMountLoading(false), FILL_MS);
+		return () => clearTimeout(t);
+	}, []);
 
 	// Collapse any open accordion when the dataset changes (sort / filter).
 	// Without this, the virtualizer retains the old row's measured height at
@@ -448,7 +490,7 @@ export function VirtualTable({
 			ref={containerRef}
 			className="relative overflow-hidden rounded-lg border border-border bg-surface shadow-sm"
 		>
-			<SortProgressBar active={isFetching && !isFetchingNextPage} />
+			<SortProgressBar active={mountLoading || (isFetching && !isFetchingNextPage)} />
 
 			<div className="overflow-x-auto">
 				<div style={{ minWidth }}>
@@ -487,7 +529,8 @@ export function VirtualTable({
 					))}
 
 					{/* Body */}
-					<div ref={parentRef} className="h-[68vh] overflow-y-auto">
+					<div className="relative">
+						<div ref={parentRef} className="h-[68vh] overflow-y-auto">
 						{rows.length === 0 ? (
 							<div className="flex h-40 items-center justify-center text-sm text-muted">
 								{isError ? HE.table.loadError : HE.table.noResults}
@@ -593,6 +636,8 @@ export function VirtualTable({
 								})}
 							</div>
 						)}
+						</div>
+						{isFetching && !isFetchingNextPage && <SkeletonRows />}
 					</div>
 				</div>
 			</div>
