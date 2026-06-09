@@ -27,6 +27,7 @@ log = logging.getLogger("yad2.notifier")
 
 TG_API = "https://api.telegram.org/bot{token}/{method}"
 GMAIL_SCOPES = ["https://www.googleapis.com/auth/gmail.send"]
+BASE_WEB_URL = "https://bobik-bait.vercel.app"
 
 
 # --------------------------------------------------------------------------- #
@@ -134,6 +135,11 @@ def gmail_send(subject: str, html: str, thumbnail_url: str | None = None) -> Non
 # --------------------------------------------------------------------------- #
 # Formatting
 # --------------------------------------------------------------------------- #
+def _web_url(x: dict) -> str:
+    lid = x.get("listing_id") or x.get("id") or ""
+    return f"{BASE_WEB_URL}/listings/{lid}"
+
+
 def _features(x) -> list:
     f = x.get("features")
     if isinstance(f, str):
@@ -159,6 +165,7 @@ def format_listing_tg(x: dict) -> str:
         f"🔗 {x.get('listing_url')}"
         + (f"\n🗺 {x.get('map_url')}" if x.get('map_url') else "")
         + (f"\n📞 {x.get('phone')}" if x.get('phone') else "")
+        + f"\n🌐 [צפייה בפלטפורמה]({_web_url(x)})"
     )
 
 
@@ -171,7 +178,8 @@ def format_listing_html(x: dict) -> str:
         f"₪{x.get('price')} | {x.get('rooms')} חד' | {x.get('sqm')} מ\"ר | "
         f"קומה {x.get('floor')} | 🛗 {x.get('elevator') or ''}<br>"
         f"<span style='color:#555'>{feats}</span><br>"
-        f"<a href='{x.get('listing_url')}'>{x.get('listing_url')}</a>"
+        f"<a href='{x.get('listing_url')}'>🔗 יד2</a> &nbsp;|&nbsp; "
+        f"<a href='{_web_url(x)}'>🌐 צפייה בפלטפורמה</a>"
         f"</td></tr>"
     )
 
@@ -188,9 +196,12 @@ def _single_html(x: dict) -> str:
         f"🏢 קומה {x.get('floor')} | 🛗 {x.get('elevator') or ''}</p>"
         f"<p>✅ {', '.join(_features(x))}</p>"
         f"{img}"
-        f"<p>🔗 <a href='{x.get('listing_url')}'>{x.get('listing_url')}</a></p>"
+        f"<p>🔗 <a href='{x.get('listing_url')}'>יד2</a> &nbsp;|&nbsp; "
+        f"🌐 <a href='{_web_url(x)}'>צפייה בפלטפורמה</a></p>"
         + (f"<p>🗺 <a href='{x.get('map_url')}'>מפה</a></p>" if x.get('map_url') else "")
         + (f"<p>📞 {x.get('phone')}</p>" if x.get('phone') else "")
+        + f"<p style='margin-top:16px;color:#888;font-size:12px'>"
+          f"<a href='{BASE_WEB_URL}/listings'>כל הדירות בפלטפורמה ←</a></p>"
         + "</div>"
     )
 
@@ -201,6 +212,8 @@ def _batch_html(listings: list, title: str) -> str:
         f"<div dir='rtl' style='font-family:Arial,sans-serif'>"
         f"<h2>{title}</h2>"
         f"<table style='border-collapse:collapse;width:100%'>{rows}</table>"
+        f"<p style='margin-top:16px'>🌐 <a href='{BASE_WEB_URL}/listings'>"
+        f"צפייה בכל הדירות בפלטפורמה</a></p>"
         f"</div>"
     )
 
@@ -244,7 +257,9 @@ def flush_unnotified(store, now: datetime, morning: bool = False,
                 f"• ₪{x.get('price')} | {x.get('rooms')} חד' | "
                 f"קומה {x.get('floor')} 🛗 {x.get('elevator') or ''} | "
                 f"{x.get('neighborhood') or x.get('city') or ''} — "
-                f"{x.get('listing_url')}")
+                f"{x.get('listing_url')} | [פלטפורמה]({_web_url(x)})")
+        lines.append("")
+        lines.append(f"🌐 [כל הדירות בפלטפורמה]({BASE_WEB_URL}/listings)")
         tg_send_message("\n".join(lines), disable_preview=True)
         gmail_send(title, _batch_html(eligible, title))
     else:

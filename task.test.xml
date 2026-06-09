@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-16"?>
+<!--
+  Yad2 Rental Scanner — 5-MINUTE TEST TASK (scheduler cycle verification).
+
+  Use this task to verify the end-to-end pipeline fires every 5 minutes:
+    - scrapes Yad2 (via Playwright / patchright)
+    - upserts 1 listing into NeonDB + Google Sheets
+    - sends a Telegram + Gmail notification for the 1 new listing
+
+  Before importing:
+    1. Add  YAD2_DETAIL_LIMIT=1  to your .env file so only 1 listing is
+       detail-scraped and notified per run (all 8 listings cycle in 8 runs).
+    2. Make sure the DB is reset (you said you already did this).
+
+  IMPORT (elevated PowerShell):
+    schtasks /Delete /TN "Yad2 Scanner" /F
+    schtasks /Create /TN "Yad2 Scanner" /XML "C:\Users\PC\Desktop\dev\yad2-scanner\task.test.xml" /RU PC /RP "*"
+
+  RESTORE production task afterwards:
+    schtasks /Delete /TN "Yad2 Scanner" /F
+    schtasks /Create /TN "Yad2 Scanner" /XML "C:\Users\PC\Desktop\dev\yad2-scanner\task.op.xml" /RU PC /RP "*"
+    (and remove YAD2_DETAIL_LIMIT from .env)
+-->
+<Task version="1.4" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo>
+    <Description>Yad2 scanner — TEST MODE: every 5 minutes, 1 listing per run.</Description>
+    <URI>\Yad2 Scanner</URI>
+  </RegistrationInfo>
+  <Triggers>
+    <!-- Fires every 5 minutes for 2 hours from import time; adjust Duration as needed. -->
+    <CalendarTrigger>
+      <StartBoundary>2026-01-01T00:00:00</StartBoundary>
+      <Enabled>true</Enabled>
+      <ScheduleByDay>
+        <DaysInterval>1</DaysInterval>
+      </ScheduleByDay>
+      <Repetition>
+        <Interval>PT15M</Interval>
+        <Duration>P1D</Duration>
+        <StopAtDurationEnd>false</StopAtDurationEnd>
+      </Repetition>
+    </CalendarTrigger>
+  </Triggers>
+  <Principals>
+    <Principal id="Author">
+      <UserId>PC</UserId>
+      <LogonType>Password</LogonType>
+      <RunLevel>LeastPrivilege</RunLevel>
+    </Principal>
+  </Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <AllowHardTerminate>true</AllowHardTerminate>
+    <StartWhenAvailable>true</StartWhenAvailable>
+    <RunOnlyIfNetworkAvailable>true</RunOnlyIfNetworkAvailable>
+    <AllowStartOnDemand>true</AllowStartOnDemand>
+    <Enabled>true</Enabled>
+    <Hidden>false</Hidden>
+    <WakeToRun>false</WakeToRun>
+    <ExecutionTimeLimit>PT12M</ExecutionTimeLimit>
+    <Priority>7</Priority>
+    <RestartOnFailure>
+      <Interval>PT1M</Interval>
+      <Count>1</Count>
+    </RestartOnFailure>
+    <IdleSettings>
+      <StopOnIdleEnd>false</StopOnIdleEnd>
+      <RestartOnIdle>false</RestartOnIdle>
+    </IdleSettings>
+  </Settings>
+  <Actions Context="Author">
+    <Exec>
+      <Command>cmd.exe</Command>
+      <Arguments>/c ""C:\Users\PC\AppData\Local\Microsoft\WinGet\Links\op.exe" run --env-file="C:\Users\PC\Desktop\dev\yad2-scanner\.env.op" -- "C:\Users\PC\Desktop\dev\yad2-scanner\.venv\Scripts\python.exe" "C:\Users\PC\Desktop\dev\yad2-scanner\scan.py" --now 2>> "C:\Users\PC\Desktop\dev\yad2-scanner\scan.error.log""</Arguments>
+      <WorkingDirectory>C:\Users\PC\Desktop\dev\yad2-scanner</WorkingDirectory>
+    </Exec>
+  </Actions>
+</Task>

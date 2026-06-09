@@ -334,7 +334,11 @@ def run_full(mode: str) -> int:
 
     # ---- scrape (all modes except summary) ----
     known = store.known_listing_ids()
-    result = run_scrape(known_ids=known, search_url=search_url())
+    detail_limit = _env_int("YAD2_DETAIL_LIMIT")
+    if detail_limit is not None:
+        log.info("YAD2_DETAIL_LIMIT=%s — capping stage-2 detail fetches", detail_limit)
+    result = run_scrape(known_ids=known, search_url=search_url(),
+                        detail_limit=detail_limit)
 
     if result.status == "blocked":
         log.warning("run blocked by Yad2")
@@ -354,6 +358,25 @@ def run_full(mode: str) -> int:
     # Derive the elevator column (flagged for floors above the 2nd).
     for x in result.listings:
         x["elevator"] = filters.elevator_status(x.get("floor"), x.get("features"))
+
+    # YAD2_DETAIL_LIMIT also caps how many NEW listings are committed per run
+    # (not just Playwright visits). Without this, a reset DB would flood all N
+    # listings in one batch even with detail_limit=1, since REQUIRED_FEATURES is
+    # empty and every listing passes the filter. With the cap, unseen extras are
+    # simply skipped and picked up on the next run — giving a 1-per-run drip.
+    if detail_limit is not None:
+        new_ordered = [x["listing_id"] for x in result.listings
+                       if x["listing_id"] not in known]
+        keep_new = set(new_ordered[:detail_limit])
+        result.listings = [x for x in result.listings
+                           if x["listing_id"] in known or x["listing_id"] in keep_new]
+        matched = [x for x in matched
+                   if x["listing_id"] in known or x["listing_id"] in keep_new]
+        if len(new_ordered) > detail_limit:
+            log.info("YAD2_DETAIL_LIMIT: keeping %s of %s new listings; "
+                     "%s deferred to next run",
+                     detail_limit, len(new_ordered), len(new_ordered) - detail_limit)
+
     log.info("scraped=%s detailed=%s matched=%s",
              len(result.listings), result.details_scraped, len(matched))
     # Upsert ALL seen listings (last_seen / price_history); only matched ones

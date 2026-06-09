@@ -10,13 +10,15 @@
 export const FEATURE_COLUMNS = [
   { key: "elevator", label: "מעלית", syns: ["מעלית"] },
   { key: "parking", label: "חניה", syns: ["חניה", "חנייה", "חניון"] },
-  { key: "ac", label: "מיזוג", syns: ["מיזוג", "מזגן"] },
+  { key: "ac", label: "מיזוג", syns: ["מיזוג", "מזגן", "מזגן טורנדו"] },
   { key: "balcony", label: "מרפסת", syns: ["מרפסת", "מרפסות"] },
   { key: "mamad", label: 'ממ"ד', syns: ['ממ"ד', "ממ״ד", "ממד"] },
   { key: "storage", label: "מחסן", syns: ["מחסן"] },
   { key: "furnished", label: "מרוהטת", syns: ["מרוהט", "מרוהטת"] },
   { key: "renovated", label: "משופצת", syns: ["משופץ", "משופצת"] },
   { key: "accessible", label: "גישה לנכים", syns: ["גישה לנכים", "לנכים"] },
+  { key: "solarHeater", label: "דוד שמש", syns: ["דוד שמש"] },
+  { key: "bars", label: "סורגים", syns: ["סורגים"] },
 ] as const;
 
 export type AmenityKey = (typeof FEATURE_COLUMNS)[number]["key"];

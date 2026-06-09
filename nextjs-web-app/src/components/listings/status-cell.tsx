@@ -20,7 +20,7 @@ import type { Listing } from "@/lib/types";
  * navigating <Link>, so the root stops click propagation / default to keep the
  * dropdown from opening the drawer.
  */
-export function StatusCell({ listing }: { listing: Listing }) {
+export const StatusCell = ({ listing }: { listing: Listing }) => {
 	const { save, pending } = useMetaSaver();
 
 	// Local status draft, re-seeded when the row is recycled onto a different
@@ -61,11 +61,13 @@ export function StatusCell({ listing }: { listing: Listing }) {
 			onMouseDown={(e) => e.stopPropagation()}
 		>
 			<select
-				value={status}
-				disabled={pending}
-				onChange={(e) => onStatusChange(e.target.value as ListingStatus)}
-				className={`max-w-full rounded-full border px-2 py-0.5 text-xs font-medium ${opt.chipClass}`}
 				aria-label={HE.meta.statusLabel}
+				className={`appearance-[base-select] picker-icon:ml-2 max-w-full rounded-full border pr-2 pl-4 py-0.5 text-xs font-medium ${opt.chipClass}`}
+				disabled={pending}
+				id={`status-selector-${listingId}`}
+				name="status"
+				onChange={(e) => onStatusChange(e.target.value as ListingStatus)}
+				value={status}
 			>
 				{STATUS_OPTIONS.map((o) => (
 					<option key={o.value} value={o.value} className={o.chipClass}>

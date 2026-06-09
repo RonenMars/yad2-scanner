@@ -1,6 +1,7 @@
 import { FeatureChips } from "@/components/listing-detail/feature-chips";
 import { ListingMetaEditor } from "@/components/listing-detail/listing-meta-editor";
 import { PriceSparkline } from "@/components/listing-detail/price-sparkline";
+import { ListingActionLinks } from "@/components/listings/listing-action-links";
 import { formatPrice, formatRooms, formatSqm } from "@/lib/format";
 import { HE } from "@/locales/he";
 import type { Listing } from "@/lib/types";
@@ -59,26 +60,7 @@ export function ListingDetail({ listing }: { listing: Listing }) {
             📞 {listing.phone}
           </a>
         )}
-        {listing.listingUrl && (
-          <a
-            href={listing.listingUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="rounded-md border border-border px-3 py-2 text-sm text-muted hover:bg-surface-raised transition-colors"
-          >
-            {HE.detail.viewOnYad2}
-          </a>
-        )}
-        {listing.mapUrl && (
-          <a
-            href={listing.mapUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="rounded-md border border-border px-3 py-2 text-sm text-muted hover:bg-surface-raised transition-colors"
-          >
-            {HE.detail.viewMap}
-          </a>
-        )}
+        <ListingActionLinks listing={listing} size="md" />
       </div>
 
       <ListingMetaEditor listing={listing} />

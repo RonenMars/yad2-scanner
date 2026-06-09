@@ -54,13 +54,15 @@ YES, NO = "✅", "❌"
 FEATURE_COLUMNS = [
     ("מעלית",      "feat_elevator",   ("מעלית",)),
     ("חניה",       "feat_parking",    ("חניה", "חנייה", "חניון")),
-    ("מיזוג",      "feat_ac",         ("מיזוג", "מזגן")),
+    ("מיזוג",      "feat_ac",         ("מיזוג", "מזגן", "מזגן טורנדו")),
     ("מרפסת",      "feat_balcony",    ("מרפסת", "מרפסות")),
     ('ממ"ד',       "feat_shelter",    ('ממ"ד', "ממ״ד", "ממד")),
     ("מחסן",       "feat_storage",    ("מחסן",)),
     ("מרוהטת",     "feat_furnished",  ("מרוהט", "מרוהטת")),
     ("משופצת",     "feat_renovated",  ("משופץ", "משופצת")),
     ("גישה לנכים", "feat_accessible", ("גישה לנכים", "לנכים")),
+    ("דוד שמש",    "feat_solar_heater", ("דוד שמש",)),
+    ("סורגים",     "feat_bars",       ("סורגים",)),
 ]
 FEATURE_LABELS = [label for label, _key, _syn in FEATURE_COLUMNS]
 FEATURE_KEYS = [key for _label, key, _syn in FEATURE_COLUMNS]

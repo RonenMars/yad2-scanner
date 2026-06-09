@@ -10,10 +10,10 @@ import {
 	type VisibilityState,
 } from "@tanstack/react-table";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type RefObject } from "react";
 
+import { ListingActionLinks } from "@/components/listings/listing-action-links";
 import { MetaPopover } from "@/components/listings/meta-popover";
 import { StatusCell } from "@/components/listings/status-cell";
 import {
@@ -258,10 +258,10 @@ function fromSortingState(s: SortingState): ListingSort | undefined {
 // ─── Expanded row detail panel ────────────────────────────────────────────────
 function ExpandedRow({
 	listing,
-	fullHref,
+	onViewFull,
 }: {
 	listing: Listing;
-	fullHref?: string;
+	onViewFull?: () => void;
 }) {
 	const facts = [
 		listing.address,
@@ -313,34 +313,15 @@ function ExpandedRow({
 						📞 {listing.phone}
 					</a>
 				)}
-				{listing.listingUrl && (
-					<a
-						href={listing.listingUrl}
-						target="_blank"
-						rel="noopener noreferrer"
-						className="rounded border border-border bg-surface px-2 py-1 text-xs text-muted hover:bg-surface-raised transition-colors"
-					>
-						{HE.detail.viewOnYad2}
-					</a>
-				)}
-				{listing.mapUrl && (
-					<a
-						href={listing.mapUrl}
-						target="_blank"
-						rel="noopener noreferrer"
-						className="rounded border border-border bg-surface px-2 py-1 text-xs text-muted hover:bg-surface-raised transition-colors"
-					>
-						{HE.detail.viewMap}
-					</a>
-				)}
-				{fullHref && (
-					<Link
-						href={fullHref}
-						scroll={false}
-						className="rounded bg-accent px-2 py-1 text-xs font-medium text-accent-fg hover:bg-accent-hover transition-colors"
+				<ListingActionLinks listing={listing} size="sm" />
+				{onViewFull && (
+					<button
+						type="button"
+						onClick={onViewFull}
+						className="rounded bg-accent/50 px-2 py-1 text-xs font-medium text-accent-fg hover:bg-accent/70 transition-colors"
 					>
 						{HE.detail.viewFull}
-					</Link>
+					</button>
 				)}
 			</div>
 		</div>
@@ -547,8 +528,8 @@ export function VirtualTable({
 									const l = row.original;
 									const listingId = l.listingId ?? String(l.id);
 									const isExpanded = expandedId === listingId;
-									const href = l.listingId
-										? `/listings/${encodeURIComponent(l.listingId)}`
+									const onViewFull = listingId
+										? () => openModal(listingId)
 										: undefined;
 
 									const toggle = () =>
@@ -610,7 +591,7 @@ export function VirtualTable({
 										>
 											{cells}
 											{isExpanded && (
-												<ExpandedRow listing={l} fullHref={href} />
+												<ExpandedRow listing={l} onViewFull={onViewFull} />
 											)}
 										</div>
 									) : (

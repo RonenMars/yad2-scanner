@@ -63,7 +63,7 @@ export function CommentThread({
 						type="button"
 						onClick={onAdd}
 						disabled={pending || !draft.trim()}
-						className="rounded-md bg-accent px-2 py-1 text-xs font-medium text-accent-fg hover:bg-accent-hover transition-colors disabled:opacity-40"
+						className="rounded-md bg-accent px-2 py-1 text-xs font-medium text-accent-fg hover:bg-accent-hover transition-colors disabled:opacity-40 mt-2"
 					>
 						{HE.meta.add}
 					</button>
