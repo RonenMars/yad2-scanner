@@ -29,21 +29,33 @@ import type { Listing, ListingSort, SortField } from "@/lib/types";
 const FILL_MS = 1500;
 
 function SortProgressBar({ active }: { active: boolean }) {
-	const [run, setRun] = useState(0);
-	const [show, setShow] = useState(false);
-	const startRef = useRef(0);
+	// Initialize from current prop so an in-progress fetch on mount is visible.
+	const [show, setShow] = useState(active);
+	const [filled, setFilled] = useState(false);
+	const startRef = useRef(active ? Date.now() : 0);
+	const rafRef = useRef(0);
 
 	useEffect(() => {
 		if (active) {
 			startRef.current = Date.now();
-			setRun((r) => r + 1);
 			setShow(true);
-			return;
+			setFilled(false);
+			// Double RAF: let the browser paint scaleX(0) before the transition
+			// to scaleX(1) begins — avoids Chrome skipping straight to the end state.
+			rafRef.current = requestAnimationFrame(() =>
+				requestAnimationFrame(() => setFilled(true))
+			);
+			return () => cancelAnimationFrame(rafRef.current);
 		}
-		// Wait out any remaining animation time so the bar always plays fully.
+		// Fetch done — snap to full in case the RAF hadn't fired yet.
+		cancelAnimationFrame(rafRef.current);
+		setFilled(true);
 		const elapsed = Date.now() - startRef.current;
 		const remaining = Math.max(0, FILL_MS - elapsed);
-		const t = setTimeout(() => setShow(false), remaining);
+		const t = setTimeout(() => {
+			setShow(false);
+			setFilled(false);
+		}, remaining);
 		return () => clearTimeout(t);
 	}, [active]);
 
@@ -52,9 +64,11 @@ function SortProgressBar({ active }: { active: boolean }) {
 	return (
 		<div className="absolute inset-x-0 top-0 z-10 h-0.5">
 			<div
-				key={run}
 				className="h-full w-full origin-right bg-cyan-300"
-				style={{ animation: `progress-fill ${FILL_MS}ms ease-out forwards` }}
+				style={{
+					transform: filled ? "scaleX(1)" : "scaleX(0)",
+					transition: filled ? `transform ${FILL_MS}ms ease-out` : "none",
+				}}
 			/>
 		</div>
 	);

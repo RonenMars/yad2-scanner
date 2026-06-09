@@ -36,11 +36,6 @@
   --font-mono: var(--font-geist-mono);
 }
 
-@keyframes progress-fill {
-  from { transform: scaleX(0); }
-  to   { transform: scaleX(1); }
-}
-
 html {
   scrollbar-gutter: stable;
 }
