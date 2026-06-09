@@ -26,7 +26,7 @@ import { HE } from "@/locales/he";
 import type { Listing, ListingSort, SortField } from "@/lib/types";
 
 // ─── Sort/filter progress bar ────────────────────────────────────────────────
-const FILL_MS = 500;
+const FILL_MS = 1500;
 
 function SortProgressBar({ active }: { active: boolean }) {
 	const [run, setRun] = useState(0);
@@ -53,7 +53,7 @@ function SortProgressBar({ active }: { active: boolean }) {
 		<div className="absolute inset-x-0 top-0 z-10 h-0.5">
 			<div
 				key={run}
-				className="h-full w-full origin-left bg-accent"
+				className="h-full w-full origin-right bg-cyan-300"
 				style={{ animation: `progress-fill ${FILL_MS}ms ease-out forwards` }}
 			/>
 		</div>
