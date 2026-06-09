@@ -10,7 +10,7 @@ import { ListingsExplorer } from "@/components/listings/listings-explorer";
 
 type SearchParams = Record<string, string | string[] | undefined>;
 
-function toURLSearchParams(object): URLSearchParams {
+function toURLSearchParams(object: SearchParams): URLSearchParams {
   const sp = new URLSearchParams();
   for (const [k, v] of Object.entries(object)) {
     if (Array.isArray(v)) v.forEach((x) => sp.append(k, x));
