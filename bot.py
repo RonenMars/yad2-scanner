@@ -289,3 +289,16 @@ if __name__ == "__main__":
     except KeyboardInterrupt:
         stop_polling()
         _store.close()
+        raise SystemExit(0)
+
+    # If we get here without _stop_event set, the polling loop crashed unexpectedly.
+    if not _stop_event.is_set():
+        import notifier as _notifier
+        log.error("bot polling loop died unexpectedly — sending alert")
+        _notifier.tg_send_message("⚠️ Yad2 Bot קרס — מופעל מחדש אוטומטית", primary_only=True)
+        _notifier.gmail_send(
+            "⚠️ Yad2 Bot crashed",
+            "<p dir='rtl'>הבוט קרס ויופעל מחדש אוטומטית על ידי Task Scheduler.</p>",
+            primary_only=True,
+        )
+    _store.close()
