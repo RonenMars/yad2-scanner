@@ -38,8 +38,14 @@ def _tg_token() -> str | None:
 
 
 def _tg_chats() -> list[str]:
-    return [c for c in (os.environ.get("TELEGRAM_CHAT_ID_1"),
-                        os.environ.get("TELEGRAM_CHAT_ID_2")) if c]
+    chats, i = [], 1
+    while True:
+        c = os.environ.get(f"TELEGRAM_CHAT_ID_{i}")
+        if not c:
+            break
+        chats.append(c)
+        i += 1
+    return chats
 
 
 def _tg_call(method: str, payload: dict) -> bool:
@@ -59,8 +65,10 @@ def _tg_call(method: str, payload: dict) -> bool:
         return False
 
 
-def tg_send_message(text: str, disable_preview: bool = False) -> None:
-    for chat in _tg_chats():
+def tg_send_message(text: str, disable_preview: bool = False,
+                    primary_only: bool = False) -> None:
+    chats = _tg_chats()[:1] if primary_only else _tg_chats()
+    for chat in chats:
         ok = _tg_call("sendMessage", {
             "chat_id": chat, "text": text, "parse_mode": "Markdown",
             "disable_web_page_preview": disable_preview,
@@ -102,11 +110,25 @@ def _get_gmail_service():
     return _gmail_service
 
 
-def gmail_send(subject: str, html: str, thumbnail_url: str | None = None) -> None:
+def _gmail_recipients() -> list[str]:
+    sender = os.environ.get("GMAIL_USER", "")
+    extras, i = [], 2
+    while True:
+        r = os.environ.get(f"GMAIL_USER_{i}")
+        if not r:
+            break
+        extras.append(r)
+        i += 1
+    return [sender] + extras if sender else extras
+
+
+def gmail_send(subject: str, html: str, thumbnail_url: str | None = None,
+               primary_only: bool = False) -> None:
     service = _get_gmail_service()
     if not service:
         return
-    user = os.environ.get("GMAIL_USER")
+    sender = os.environ.get("GMAIL_USER")
+    recipients = _gmail_recipients()[:1] if primary_only else _gmail_recipients()
     try:
         if thumbnail_url:
             msg = MIMEMultipart("related")
@@ -122,12 +144,12 @@ def gmail_send(subject: str, html: str, thumbnail_url: str | None = None) -> Non
                 msg = MIMEText(html.replace("{cid}", thumbnail_url), "html", "utf-8")
         else:
             msg = MIMEText(html.replace("{cid}", ""), "html", "utf-8")
-        msg["To"] = user
-        msg["From"] = user
+        msg["To"] = ", ".join(recipients)
+        msg["From"] = sender
         msg["Subject"] = subject
         raw = base64.urlsafe_b64encode(msg.as_bytes()).decode()
         service.users().messages().send(userId="me", body={"raw": raw}).execute()
-        log.info("email sent: %s", subject)
+        log.info("email sent to %d recipient(s): %s", len(recipients), subject)
     except Exception as e:  # noqa: BLE001
         log.warning("gmail send failed: %s", e)
 
@@ -229,10 +251,11 @@ def _batch_html(listings: list, title: str) -> str:
 # Public actions
 # --------------------------------------------------------------------------- #
 def send_block_alert() -> None:
-    """Outside quiet hours only (caller enforces quiet)."""
-    tg_send_message("⚠️ סריקה נכשלה — יד2 חסם את הבקשה")
+    """Outside quiet hours only (caller enforces quiet). Primary recipient only."""
+    tg_send_message("⚠️ סריקה נכשלה — יד2 חסם את הבקשה", primary_only=True)
     gmail_send("⚠️ Yad2 scan blocked",
-               "<p dir='rtl'>סריקה נכשלה — יד2 חסם את הבקשה</p>")
+               "<p dir='rtl'>סריקה נכשלה — יד2 חסם את הבקשה</p>",
+               primary_only=True)
 
 
 def flush_unnotified(store, now: datetime, morning: bool = False,

@@ -44,7 +44,11 @@ param(
 
     # One or more cron expressions (semicolons as separator) that override the
     # triggers in the chosen XML.  Example: "0 */3 * * *;30 8 * * *;0 23 * * *"
-    [string]$Cron
+    [string]$Cron,
+
+    # Stop any currently running instance of the task before reinstalling.
+    # Use this when switching modes mid-run to avoid overlapping processes.
+    [switch]$Stop
 )
 
 $ErrorActionPreference = "Stop"
@@ -174,12 +178,45 @@ if ($Cron) {
     $times = ConvertFrom-CronExpressions $Cron
     if ($times.Count -eq 0) { throw "No valid times parsed from: $Cron" }
 
-    Write-Host "Triggers to install ($($times.Count)):"
-    $times | ForEach-Object { Write-Host ("  {0:D2}:{1:D2}" -f $_.Hour, $_.Minute) }
+    # Readable schedule summary
+    $timeLabels = $times | ForEach-Object {
+        $h = $_.Hour; $m = $_.Minute
+        $period = if ($h -lt 12) { "AM" } else { "PM" }
+        $h12    = if ($h % 12 -eq 0) { 12 } else { $h % 12 }
+        "{0:D2}:{1:D2} ({2}:{3:D2} {4})" -f $h, $m, $h12, $m, $period
+    }
+    Write-Host ""
+    Write-Host "New schedule — $($times.Count) daily trigger(s):" -ForegroundColor Green
+    $timeLabels | ForEach-Object { Write-Host "  • $_" }
+
+    # Gap analysis: show interval between consecutive triggers
+    if ($times.Count -gt 1) {
+        $gaps = for ($i = 1; $i -lt $times.Count; $i++) {
+            $prev = $times[$i-1]; $curr = $times[$i]
+            ($curr.Hour * 60 + $curr.Minute) - ($prev.Hour * 60 + $prev.Minute)
+        }
+        $minGap = ($gaps | Measure-Object -Minimum).Minimum
+        $maxGap = ($gaps | Measure-Object -Maximum).Maximum
+        if ($minGap -eq $maxGap) {
+            $h = [math]::Floor($minGap / 60); $m = $minGap % 60
+            $intervalStr = if ($h -gt 0 -and $m -gt 0) { "${h}h ${m}min" }
+                           elseif ($h -gt 0)            { "${h}h" }
+                           else                          { "${m}min" }
+            Write-Host "  Interval: every $intervalStr" -ForegroundColor DarkGray
+        } else {
+            Write-Host "  Interval: varies (${minGap}–${maxGap} min between triggers)" -ForegroundColor DarkGray
+        }
+    }
+    Write-Host ""
 
     $TempFile    = Set-XmlTriggers -XmlPath $BaseXml -Times $times
     $XmlToImport = $TempFile
-    Write-Host "Patched XML written to: $TempFile"
+}
+
+if ($Stop) {
+    Write-Host "`n=== Stopping running instance (if any) ===" -ForegroundColor Cyan
+    schtasks /End /TN $TaskName 2>&1 | Out-Null
+    Write-Host "Stop signal sent (no-op if task was not running)."
 }
 
 Write-Host "`n=== Reinstalling '$TaskName' (mode=$Mode) ===" -ForegroundColor Cyan

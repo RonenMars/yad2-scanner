@@ -127,7 +127,19 @@ Gmail (alerts) and Sheets (storage) **share one OAuth client + one `token.json`*
 1. @BotFather → `/newbot` → copy the token → `.env` `TELEGRAM_BOT_TOKEN=`.
 2. Message your bot once, then the **numeric** chat id (not username/phone) comes
    from `https://api.telegram.org/bot<TOKEN>/getUpdates` (`chat.id`) or
-   **@userinfobot** → `.env` `TELEGRAM_CHAT_ID_1=` (`_2` optional second recipient).
+   **@userinfobot** → `.env` `TELEGRAM_CHAT_ID_1=`.
+3. **Multiple recipients** — add `TELEGRAM_CHAT_ID_2=`, `TELEGRAM_CHAT_ID_3=`, etc.
+   The scanner reads them sequentially and stops at the first missing number, so
+   keep them contiguous (`_1`, `_2`, `_3`, …). Each recipient must have started a
+   chat with the bot at least once or Telegram will reject the message.
+4. **Error-only alerts** (`send_block_alert` — Yad2 blocked the scraper) go to
+   `TELEGRAM_CHAT_ID_1` and `GMAIL_USER` only, regardless of how many recipients
+   are configured.
+
+### Notifications — Gmail (multiple recipients)
+`GMAIL_USER` is the sender **and** the primary recipient. Add `GMAIL_USER_2=`,
+`GMAIL_USER_3=`, etc. for additional addresses — they are added to the `To:` field
+of every alert email. Error alerts (`send_block_alert`) go to `GMAIL_USER` only.
 
 ---
 
@@ -139,15 +151,19 @@ Gmail (alerts) and Sheets (storage) **share one OAuth client + one `token.json`*
 | `YAD2_SHEET_ID` | spreadsheet id (blank = auto-create, saved to `.sheet_id`) |
 | `YAD2_SHEETS_DISABLED` | `1` to turn Sheets off |
 | `GMAIL_CREDENTIALS_JSON` | path to the Desktop OAuth `credentials.json` (Gmail **and** Sheets) |
-| `GMAIL_USER` | your Gmail (From/To for email alerts) |
-| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID_1`, `TELEGRAM_CHAT_ID_2` | Telegram alerts |
+| `GMAIL_USER` | sender + primary recipient for email alerts |
+| `GMAIL_USER_2`, `GMAIL_USER_3`, … | additional email recipients (added to `To:`; sequential, stop at first missing) |
+| `TELEGRAM_BOT_TOKEN` | Telegram bot token from @BotFather |
+| `TELEGRAM_CHAT_ID_1` | primary Telegram recipient (also the only one for error alerts) |
+| `TELEGRAM_CHAT_ID_2`, `TELEGRAM_CHAT_ID_3`, … | additional Telegram recipients (sequential, stop at first missing) |
 | `YAD2_SEARCH_URL` | *(optional)* override the search URL |
 
 Behaviour toggles (optional): `YAD2_HEADED=1` (visible browser),
 `YAD2_RECORD_VIDEO=0` (disable recording) / `=D:\dir` (redirect),
 `YAD2_VIDEO_KEEP=N` (prune to last N runs; default = keep all),
 `YAD2_FETCH_PHONE=1` (attempt phone reveal — see below),
-`YAD2_MAX_PAGES` / `YAD2_MAX_PER_PAGE` (cap the `--human` walk).
+`YAD2_MAX_PAGES` / `YAD2_MAX_PER_PAGE` (cap the `--human` walk),
+`YAD2_DETAIL_LIMIT=N` (cap new listings committed per run; useful for test drip — remove when done).
 
 ---
 
@@ -234,6 +250,10 @@ handles delete + import + credential prompt in one step:
 # Override the run schedule on the fly (cron minute+hour fields; semicolon-separated):
 .\reschedule.ps1 -Cron "0 0,3,6,9,12,15,18,21 * * *;30 8 * * *;0 23 * * *"
 
+# -Stop: kill any currently running instance before reinstalling (use when
+# switching from test → prod mid-run to avoid overlapping processes):
+.\reschedule.ps1 -Mode op -Stop
+
 schtasks /Query /TN "Yad2 Scanner"
 schtasks /Run   /TN "Yad2 Scanner"   # smoke-test once; check scan.log + Telegram
 ```
@@ -290,8 +310,10 @@ aren't on Individual/Families plans).
    Account** → name `yad2-scanner`, grant it **Read** on a vault `yad2-scanner`.
    Copy the `ops_…` token (shown once; a copy is kept in a `ServiceAccountTokens`
    vault item).
-2. **Secrets item** — in vault `yad2-scanner`, item **`secrets`** with fields
-   `database_url`, `telegram_token`, `telegram_chat_id`.
+2. **Secrets item** — in vault `yad2-scanner`, item **`secrets`** with fields:
+   - `database_url`, `telegram_token`
+   - `telegram_chat_id_1`, `telegram_chat_id_2`, … (add `_3`, `_4`, … for more recipients)
+   - `email_1`, `email_2`, … (add `_3`, `_4`, … for more recipients; `email_1` is also the sender)
 3. **Token env var** — Windows `setx OP_SERVICE_ACCOUNT_TOKEN "ops_..."`
    (per-user; the scheduled task inherits it); macOS/Linux export it from your
    shell profile (`~/.zprofile` / `~/.bashrc`) or, for launchd/cron, source it in
@@ -342,7 +364,8 @@ the plaintext `.env` can be deleted — secrets then come only from 1Password.
 | `notifier.py` | Telegram + Gmail delivery, message formatting |
 | `summarizer.py` | 21:00 daily summary |
 | `task.xml` / `task.op.xml` | Windows Task Scheduler definition (+ `op run` variant) |
-| `reschedule.ps1` | Reinstall the Windows task; `-Mode` selects XML, `-Cron` overrides triggers |
+| `reschedule.ps1` | Reinstall the Windows task; `-Mode` selects XML, `-Cron` overrides triggers, `-Stop` kills any running instance first |
+| `reset-and-reschedule.ps1` | Reset Neon + Sheets DB then reinstall the test task; `-Stop` kills any running instance first |
 | `com.yad2.scanner.plist` | macOS launchd agent (every 3h + 08:30 + 23:00) |
 | `crontab.example` | Linux cron schedule (every 3h + 08:30 + 23:00) |
 | `setup_neon.ps1` / `setup_neon.sh` | create/reuse the Neon project, write `DATABASE_URL` |
