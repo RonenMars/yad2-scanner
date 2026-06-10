@@ -179,9 +179,22 @@ Behaviour toggles (optional): `YAD2_HEADED=1` (visible browser),
 
 Each recipient can manage their own notification preferences directly in chat without touching the server.
 
-### Start the bot
+### Install as a Windows service (recommended)
 
-Run as a **separate long-running process** (recommended — keeps the menu responsive between scanner runs):
+From an **elevated PowerShell 7**:
+
+```powershell
+.\reschedule-bot.ps1        # install + start immediately
+.\reschedule-bot.ps1 -Stop  # kill any running instance first, then reinstall
+```
+
+The task starts `bot.py` on every system boot and restarts it within 1 minute on crash. To start it immediately without rebooting:
+
+```powershell
+schtasks /Run /TN "Yad2 Bot"
+```
+
+### Or run manually
 
 ```powershell
 .\.venv\Scripts\python.exe bot.py
@@ -191,7 +204,7 @@ The bot uses long-polling (`getUpdates`) — no public URL required.
 
 ### Usage
 
-Send `/menu` or `/start` to the bot. A settings panel appears:
+Send `/start` to the bot **once** — this attaches a persistent "⚙️ הגדרות התראות" button to the bottom of the chat that stays there permanently. After that, tap the button (or send `/menu`) to open the settings panel:
 
 ```
 ⚙️ הגדרות התראות
@@ -215,6 +228,10 @@ Send `/menu` or `/start` to the bot. A settings panel appears:
 | ברירת מחדל | Respects the global 23:30–08:30 quiet-hours blackout (default) |
 
 Settings are stored per `chat_id` in the `notification_settings` Postgres table and survive scanner restarts. The `default` preset defers to the global quiet-hours logic; the other presets add a personal restriction on top.
+
+### Crash alerts
+
+If `bot.py` exits unexpectedly, it sends a "⚠️ Yad2 Bot קרס" alert to `TELEGRAM_CHAT_ID_1` and `GMAIL_USER` only, then exits so Task Scheduler can restart it. A clean Ctrl-C sends no alert.
 
 ### Webhook mode (optional)
 
@@ -461,9 +478,11 @@ the plaintext `.env` can be deleted — secrets then come only from 1Password.
 | `notifier.py` | Telegram + Gmail delivery, message formatting; per-recipient mute + schedule gate |
 | `summarizer.py` | 21:00 daily summary |
 | `bot_utils.py` | Schedule preset constants (`VALID_PRESETS`, `PRESET_LABELS`) and `is_in_window()` — shared by `bot.py` and `notifier.py` |
-| `bot.py` | Telegram bot — long-polling loop, `/menu` and `/start` command handling, inline keyboard (mute toggle + schedule picker), `setup_menu_button()` |
+| `bot.py` | Telegram bot — long-polling loop, `/menu` + `/start` handling, persistent reply keyboard, inline keyboard (mute toggle + schedule picker), crash alert |
 | `api.py` | FastAPI server — REST settings API + Telegram webhook endpoint |
-| `task.xml` / `task.op.xml` | Windows Task Scheduler definition (+ `op run` variant) |
+| `task.xml` / `task.op.xml` | Windows Task Scheduler definition for the scanner (+ `op run` variant) |
+| `task.bot.xml` | Windows Task Scheduler definition for `bot.py` (boot-triggered, auto-restart on crash) |
+| `reschedule-bot.ps1` | Install / reinstall the Yad2 Bot task; `-Stop` kills any running instance first |
 | `reschedule.ps1` | Reinstall the Windows task; `-Mode` selects XML; `-Every "3h"` / `-Cron "…"` override triggers; `-Stop` kills any running instance first; `-NoImmediateRun` suppresses the instant StartWhenAvailable catch-up run |
 | `reset-and-reschedule.ps1` | Reset Neon + Sheets DB then delegate to `reschedule.ps1`; accepts all the same flags (`-Mode`, `-Every`, `-Cron`, `-Stop`, `-NoImmediateRun`) |
 | `com.yad2.scanner.plist` | macOS launchd agent (every 3h + 08:30 + 23:00) |
