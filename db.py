@@ -49,11 +49,15 @@ CREATE TABLE IF NOT EXISTS listings (
   date_found DATE,
   notified_at TIMESTAMP,
   last_seen DATE,
-  price_history JSONB
+  price_history JSONB,
+  removed_at TIMESTAMPTZ,
+  removal_notified_at TIMESTAMPTZ
 );
 ALTER TABLE listings ADD COLUMN IF NOT EXISTS elevator TEXT;
 ALTER TABLE listings ADD COLUMN IF NOT EXISTS phone TEXT;
 ALTER TABLE listings ADD COLUMN IF NOT EXISTS map_url TEXT;
+ALTER TABLE listings ADD COLUMN IF NOT EXISTS removed_at TIMESTAMPTZ;
+ALTER TABLE listings ADD COLUMN IF NOT EXISTS removal_notified_at TIMESTAMPTZ;
 CREATE TABLE IF NOT EXISTS daily_summaries (
   id SERIAL PRIMARY KEY,
   summary_date DATE UNIQUE,
@@ -361,6 +365,78 @@ class Store:
             cur.execute("UPDATE listings SET notified_at=%s WHERE listing_id = ANY(%s)",
                         (ts, list(listing_ids)))
 
+    # ------------------------------------------------------------------ #
+    # removed-listing tracking
+    # ------------------------------------------------------------------ #
+    def mark_removed_if_absent(self, scraped_ids: set, today: date) -> list:
+        """Stamp removed_at on notified listings absent from this scrape AND
+        from at least one prior scrape (last_seen < today — 1-day grace against
+        transient Yad2 pagination glitches). Returns the newly-marked rows."""
+        if not scraped_ids:
+            # An empty scrape means something upstream broke — never mass-mark.
+            return []
+        if self.fallback:
+            marked = []
+            for lid, row in self.backup["listings"].items():
+                if (lid not in scraped_ids
+                        and row.get("notified_at")
+                        and not row.get("removed_at")
+                        and row.get("last_seen")
+                        and _as_date(row["last_seen"]) < today):
+                    row["removed_at"] = datetime.now().isoformat()
+                    marked.append({"listing_id": lid,
+                                   "address": row.get("address"),
+                                   "price": row.get("price"),
+                                   "neighborhood": row.get("neighborhood")})
+            if marked:
+                self._save_backup()
+            return marked
+        with self.conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute(
+                "UPDATE listings SET removed_at = NOW() "
+                "WHERE listing_id != ALL(%(ids)s) "
+                "AND notified_at IS NOT NULL "
+                "AND removed_at IS NULL "
+                "AND last_seen < %(today)s "
+                "RETURNING listing_id, address, price, neighborhood",
+                {"ids": list(scraped_ids), "today": today})
+            return [dict(r) for r in cur.fetchall()]
+
+    def get_removed_unnotified(self) -> list:
+        if self.fallback:
+            return sorted(
+                [r for r in self.backup["listings"].values()
+                 if r.get("removed_at") and not r.get("removal_notified_at")],
+                key=lambda r: str(r.get("removed_at")))
+        with self.conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute("SELECT * FROM listings WHERE removed_at IS NOT NULL "
+                        "AND removal_notified_at IS NULL ORDER BY removed_at")
+            return [dict(r) for r in cur.fetchall()]
+
+    def mark_removal_notified(self, listing_ids: list, ts: datetime):
+        if not listing_ids:
+            return
+        if self.fallback:
+            for lid in listing_ids:
+                if lid in self.backup["listings"]:
+                    self.backup["listings"][lid]["removal_notified_at"] = ts.isoformat()
+            self._save_backup()
+            return
+        with self.conn.cursor() as cur:
+            cur.execute("UPDATE listings SET removal_notified_at=%s "
+                        "WHERE listing_id = ANY(%s)", (ts, list(listing_ids)))
+
+    def count_removed_on(self, day: date) -> int:
+        if self.fallback:
+            return sum(1 for r in self.backup["listings"].values()
+                       if r.get("removed_at")
+                       and _as_date(r["removed_at"]) == day)
+        with self.conn.cursor() as cur:
+            cur.execute("SELECT COUNT(*) FROM listings WHERE "
+                        "(removed_at AT TIME ZONE 'Asia/Jerusalem')::date = %s",
+                        (day,))
+            return int(cur.fetchone()[0])
+
     def insert_summary(self, row: dict):
         if self.fallback:
             self.backup["daily_summaries"][str(row["summary_date"])] = row
@@ -559,6 +635,19 @@ class MultiStore:
 
     def record_run(self, status, now, quiet):
         self._fan("record_run", status, now, quiet)
+
+    # removed-listing tracking — base only (the Sheet has no removal columns)
+    def mark_removed_if_absent(self, scraped_ids, today):
+        return self.base.mark_removed_if_absent(scraped_ids, today)
+
+    def get_removed_unnotified(self):
+        return self.base.get_removed_unnotified()
+
+    def mark_removal_notified(self, listing_ids, ts):
+        self.base.mark_removal_notified(listing_ids, ts)
+
+    def count_removed_on(self, day):
+        return self.base.count_removed_on(day)
 
     # notification_settings — base only (not mirrored to Sheets)
     def get_notification_settings(self, chat_id):

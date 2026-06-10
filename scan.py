@@ -385,6 +385,14 @@ def run_full(mode: str) -> int:
                           matched_ids={m["listing_id"] for m in matched},
                           today=today)
 
+    # Listings absent from this scrape AND yesterday's (1-day grace) that were
+    # already sent to users get removed_at stamped; alerted below outside quiet.
+    scraped_ids = {x["listing_id"] for x in result.listings}
+    newly_removed = store.mark_removed_if_absent(scraped_ids, today)
+    if newly_removed:
+        log.info("marked %s listings as removed: %s", len(newly_removed),
+                 ", ".join(r["listing_id"] for r in newly_removed))
+
     # ---- quiet hours: save only, suppress notifications ----
     if quiet:
         log.info("quiet hours — saved, suppressed")
@@ -398,6 +406,7 @@ def run_full(mode: str) -> int:
     notif.flush_unnotified(store, now,
                            morning=(mode == "morning"),
                            night_summary=first_after_quiet)
+    notif.flush_removed(store, now)
 
     # ---- daily summary at/after 21:00, once per day (not in morning mode) ----
     if mode != "morning" and is_summary_time(now):
