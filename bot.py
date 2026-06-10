@@ -99,6 +99,13 @@ def _main_menu_text(settings: dict) -> str:
 # --------------------------------------------------------------------------- #
 # Menu send / edit helpers
 # --------------------------------------------------------------------------- #
+_PERSISTENT_KEYBOARD = {
+    "keyboard": [[{"text": "⚙️ הגדרות התראות"}]],
+    "resize_keyboard": True,
+    "is_persistent": True,
+}
+
+
 def _send_main_menu(chat_id: str, store) -> None:
     settings = store.get_notification_settings(chat_id)
     _tg_call_json("sendMessage", {
@@ -141,7 +148,15 @@ def _dispatch(update: dict, store) -> None:
         msg = update["message"]
         text = (msg.get("text") or "").strip()
         chat_id = str(msg["chat"]["id"])
-        if text in ("/menu", "/start"):
+        if text == "/start":
+            # Send the persistent keyboard button once, then open the menu
+            _tg_call_json("sendMessage", {
+                "chat_id": chat_id,
+                "text": "👋 שלום! לחץ על הכפתור למטה להגדרות התראות.",
+                "reply_markup": _PERSISTENT_KEYBOARD,
+            })
+            _send_main_menu(chat_id, store)
+        elif text in ("/menu", "⚙️ הגדרות התראות"):
             _send_main_menu(chat_id, store)
 
     elif "callback_query" in update:
