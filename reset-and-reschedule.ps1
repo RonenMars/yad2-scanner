@@ -1,14 +1,30 @@
 #Requires -RunAsAdministrator
 <#
   reset-and-reschedule.ps1
-  Resets the Neon + Sheets DB and reinstalls the test scheduler task (15-min cycle).
+  Resets the Neon + Sheets DB, then delegates scheduling to reschedule.ps1.
   Run from an elevated PowerShell 7 prompt inside the project directory.
 
-  -Stop : kill any currently running task instance before reinstalling.
+  USAGE:
+    .\reset-and-reschedule.ps1                          # reset DB + test task (15-min)
+    .\reset-and-reschedule.ps1 -Mode op                 # reset DB + production task (3h)
+    .\reset-and-reschedule.ps1 -Mode op -Stop -NoImmediateRun
+
+  All flags except -Mode are forwarded to reschedule.ps1 as-is.
+  -Mode           : prod | op | test (default: test)
+  -Stop           : kill any running instance before reinstalling
+  -NoImmediateRun : suppress the instant StartWhenAvailable catch-up run
+  -Cron           : override triggers with cron expressions (forwarded to reschedule.ps1)
+  -Every          : override triggers with a compact duration, e.g. "3h", "1h 30m" (forwarded)
 #>
 
 param(
-    [switch]$Stop
+    [ValidateSet("prod", "op", "test")]
+    [string]$Mode = "test",
+
+    [switch]$Stop,
+    [switch]$NoImmediateRun,
+    [string]$Cron,
+    [string]$Every
 )
 
 $ErrorActionPreference = "Stop"
@@ -16,14 +32,6 @@ $ProjectDir = "C:\Users\PC\Desktop\dev\yad2-scanner"
 $Python     = "$ProjectDir\.venv\Scripts\python.exe"
 $Op         = "C:\Users\PC\AppData\Local\Microsoft\WinGet\Links\op.exe"
 $EnvFile    = "$ProjectDir\.env.op"
-$TaskName   = "Yad2 Scanner"
-$TestXml    = "$ProjectDir\task.test.xml"
-
-if ($Stop) {
-    Write-Host "`n=== Stopping running instance (if any) ===" -ForegroundColor Cyan
-    schtasks /End /TN $TaskName 2>&1 | Out-Null
-    Write-Host "Stop signal sent (no-op if task was not running)."
-}
 
 Write-Host "`n=== Step 1: Reset Neon + Google Sheets ===" -ForegroundColor Cyan
 & $Op run --env-file=$EnvFile -- $Python "$ProjectDir\reset_stores.py" --yes
@@ -31,16 +39,10 @@ if ($LASTEXITCODE -ne 0) { throw "DB reset failed (exit $LASTEXITCODE)" }
 Write-Host "DB reset complete." -ForegroundColor Green
 
 Write-Host "`n=== Step 2: Reinstall scheduler task ===" -ForegroundColor Cyan
-schtasks /Delete /TN $TaskName /F 2>&1 | Out-Null
-Write-Host "Old task removed (or did not exist)."
+$rescheduleArgs = @("-Mode", $Mode)
+if ($Stop)           { $rescheduleArgs += "-Stop" }
+if ($NoImmediateRun) { $rescheduleArgs += "-NoImmediateRun" }
+if ($Cron)           { $rescheduleArgs += @("-Cron", $Cron) }
+if ($Every)          { $rescheduleArgs += @("-Every", $Every) }
 
-$cred = Get-Credential -UserName $env:USERNAME -Message "Enter your Windows password for the scheduled task:"
-schtasks /Create /TN $TaskName /XML $TestXml /RU $env:USERNAME /RP $cred.GetNetworkCredential().Password
-if ($LASTEXITCODE -ne 0) { throw "Task creation failed (exit $LASTEXITCODE)" }
-Write-Host "Scheduler task created." -ForegroundColor Green
-
-Write-Host "`n=== Done ===" -ForegroundColor Cyan
-Write-Host "DB reset + test task installed (15-min cycle)."
-Write-Host "Run '.\reschedule.ps1 -Mode op -Stop' to switch to the 3h production schedule."
-Write-Host "Watch logs:"
-Write-Host "  Get-Content '$ProjectDir\scan.log' -Wait -Tail 20" -ForegroundColor Yellow
+& "$ProjectDir\reschedule.ps1" @rescheduleArgs

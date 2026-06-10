@@ -247,12 +247,23 @@ handles delete + import + credential prompt in one step:
 .\reschedule.ps1 -Mode op     # 1Password secrets (task.op.xml)
 .\reschedule.ps1 -Mode test   # 15-min test cycle (task.test.xml)
 
-# Override the run schedule on the fly (cron minute+hour fields; semicolon-separated):
+# Override schedule with a compact duration (repeats every N from midnight):
+.\reschedule.ps1 -Mode op -Every "3h"
+.\reschedule.ps1 -Mode op -Every "1h 30m"
+.\reschedule.ps1 -Mode op -Every "90m"
+
+# Override schedule with explicit cron expressions (semicolon-separated):
 .\reschedule.ps1 -Cron "0 0,3,6,9,12,15,18,21 * * *;30 8 * * *;0 23 * * *"
 
-# -Stop: kill any currently running instance before reinstalling (use when
-# switching from test → prod mid-run to avoid overlapping processes):
+# -Stop: kill any currently running instance before reinstalling:
 .\reschedule.ps1 -Mode op -Stop
+
+# -NoImmediateRun: prevent the instant catch-up run that StartWhenAvailable
+# triggers when the task boundary is in the past (i.e. always, since it's 2026-01-01):
+.\reschedule.ps1 -Mode op -Stop -NoImmediateRun
+
+# Full reset + production reschedule in one command:
+.\reset-and-reschedule.ps1 -Mode op -Stop -NoImmediateRun -Every "3h"
 
 schtasks /Query /TN "Yad2 Scanner"
 schtasks /Run   /TN "Yad2 Scanner"   # smoke-test once; check scan.log + Telegram
@@ -364,8 +375,8 @@ the plaintext `.env` can be deleted — secrets then come only from 1Password.
 | `notifier.py` | Telegram + Gmail delivery, message formatting |
 | `summarizer.py` | 21:00 daily summary |
 | `task.xml` / `task.op.xml` | Windows Task Scheduler definition (+ `op run` variant) |
-| `reschedule.ps1` | Reinstall the Windows task; `-Mode` selects XML, `-Cron` overrides triggers, `-Stop` kills any running instance first |
-| `reset-and-reschedule.ps1` | Reset Neon + Sheets DB then reinstall the test task; `-Stop` kills any running instance first |
+| `reschedule.ps1` | Reinstall the Windows task; `-Mode` selects XML; `-Every "3h"` / `-Cron "…"` override triggers; `-Stop` kills any running instance first; `-NoImmediateRun` suppresses the instant StartWhenAvailable catch-up run |
+| `reset-and-reschedule.ps1` | Reset Neon + Sheets DB then delegate to `reschedule.ps1`; accepts all the same flags (`-Mode`, `-Every`, `-Cron`, `-Stop`, `-NoImmediateRun`) |
 | `com.yad2.scanner.plist` | macOS launchd agent (every 3h + 08:30 + 23:00) |
 | `crontab.example` | Linux cron schedule (every 3h + 08:30 + 23:00) |
 | `setup_neon.ps1` / `setup_neon.sh` | create/reuse the Neon project, write `DATABASE_URL` |

@@ -46,9 +46,19 @@ param(
     # triggers in the chosen XML.  Example: "0 */3 * * *;30 8 * * *;0 23 * * *"
     [string]$Cron,
 
+    # Compact duration string: repeat every N hours/minutes/seconds starting at
+    # midnight.  Examples: "3h", "90m", "1h 30m", "2h 15m 30s"
+    # Seconds are rounded to the nearest minute. Cannot be used with -Cron.
+    [string]$Every,
+
     # Stop any currently running instance of the task before reinstalling.
     # Use this when switching modes mid-run to avoid overlapping processes.
-    [switch]$Stop
+    [switch]$Stop,
+
+    # After installing, disable then immediately re-enable the task so Windows
+    # clears the missed-run backlog (StartWhenAvailable). Without this, the task
+    # fires instantly on registration because the start boundary is in the past.
+    [switch]$NoImmediateRun
 )
 
 $ErrorActionPreference = "Stop"
@@ -166,12 +176,58 @@ function Set-XmlTriggers {
     return $tmpPath
 }
 
+function ConvertFrom-DurationString {
+    <# Parse a compact duration string ("3h", "1h 30m", "90m 45s") into total minutes. #>
+    param([string]$Duration)
+    $h = 0; $m = 0; $s = 0
+    if ($Duration -match '(\d+)\s*h') { $h = [int]$Matches[1] }
+    if ($Duration -match '(\d+)\s*m') { $m = [int]$Matches[1] }
+    if ($Duration -match '(\d+)\s*s') { $s = [int]$Matches[1] }
+    $totalMinutes = $h * 60 + $m + [math]::Round($s / 60)
+    if ($totalMinutes -lt 1) { throw "Duration must be at least 1 minute: '$Duration'" }
+    if (1440 % $totalMinutes -ne 0) {
+        Write-Host ("  Warning: 1440 min/day is not evenly divisible by {0} min — " +
+                    "last interval of the day will be shorter.") -f $totalMinutes -ForegroundColor DarkYellow
+    }
+    return $totalMinutes
+}
+
 # ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
 
 $XmlToImport = $BaseXml
 $TempFile    = $null
+
+if ($Every -and $Cron) { throw "Use -Every or -Cron, not both." }
+
+if ($Every) {
+    Write-Host "`n=== Parsing -Every duration ===" -ForegroundColor Cyan
+    $intervalMin = ConvertFrom-DurationString $Every
+    $h = [math]::Floor($intervalMin / 60); $m = $intervalMin % 60
+    $intervalLabel = if ($h -gt 0 -and $m -gt 0) { "${h}h ${m}m" }
+                     elseif ($h -gt 0)            { "${h}h" }
+                     else                          { "${m}m" }
+    Write-Host "  Interval: every $intervalLabel ($intervalMin min)"
+
+    $times = [System.Collections.Generic.List[PSCustomObject]]::new()
+    for ($min = 0; $min -lt 1440; $min += $intervalMin) {
+        $times.Add([PSCustomObject]@{ Hour = [math]::Floor($min / 60); Minute = $min % 60 })
+    }
+
+    $timeLabels = $times | ForEach-Object {
+        $period = if ($_.Hour -lt 12) { "AM" } else { "PM" }
+        $h12    = if ($_.Hour % 12 -eq 0) { 12 } else { $_.Hour % 12 }
+        "{0:D2}:{1:D2} ({2}:{3:D2} {4})" -f $_.Hour, $_.Minute, $h12, $_.Minute, $period
+    }
+    Write-Host ""
+    Write-Host "New schedule — $($times.Count) daily trigger(s):" -ForegroundColor Green
+    $timeLabels | ForEach-Object { Write-Host "  • $_" }
+    Write-Host ""
+
+    $TempFile    = Set-XmlTriggers -XmlPath $BaseXml -Times $times
+    $XmlToImport = $TempFile
+}
 
 if ($Cron) {
     Write-Host "`n=== Parsing cron expression(s) ===" -ForegroundColor Cyan
@@ -230,6 +286,15 @@ schtasks /Create /TN $TaskName /XML $XmlToImport /RU $env:USERNAME /RP $cred.Get
 if ($LASTEXITCODE -ne 0) { throw "Task creation failed (exit $LASTEXITCODE)" }
 
 if ($TempFile -and (Test-Path $TempFile)) { Remove-Item $TempFile -Force }
+
+if ($NoImmediateRun) {
+    # Disable + re-enable resets the scheduler's missed-run tracking so the
+    # task doesn't fire immediately due to StartWhenAvailable on a past boundary.
+    schtasks /Change /TN $TaskName /DISABLE 2>&1 | Out-Null
+    Start-Sleep -Milliseconds 500
+    schtasks /Change /TN $TaskName /ENABLE  2>&1 | Out-Null
+    Write-Host "Immediate catch-up run suppressed — next run at the next scheduled slot." -ForegroundColor Yellow
+}
 
 Write-Host "`n=== Done ===" -ForegroundColor Green
 Write-Host "Task '$TaskName' installed."
