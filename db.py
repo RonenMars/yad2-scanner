@@ -70,6 +70,12 @@ CREATE TABLE IF NOT EXISTS scan_state (
   key TEXT PRIMARY KEY,
   value TEXT
 );
+CREATE TABLE IF NOT EXISTS notification_settings (
+  chat_id TEXT PRIMARY KEY,
+  muted BOOLEAN NOT NULL DEFAULT FALSE,
+  schedule_preset TEXT NOT NULL DEFAULT 'default',
+  updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
 """
 
 LISTING_COLS = ["listing_id", "address", "neighborhood", "city", "price",
@@ -124,7 +130,7 @@ class Store:
                 self.backup = None
         if not self.backup:
             self.backup = {"listings": {}, "seen": {}, "daily_summaries": {},
-                           "state": {}}
+                           "state": {}, "notification_settings": {}}
 
     def _save_backup(self):
         BACKUP_PATH.write_text(
@@ -403,6 +409,70 @@ class Store:
         self._set_state("last_run_quiet", "1" if quiet else "0")
         self._set_state("last_run_status", status)
 
+    # ------------------------------------------------------------------ #
+    # notification_settings (per-recipient mute / schedule preferences)
+    # ------------------------------------------------------------------ #
+    _DEFAULT_SETTINGS = {"muted": False, "schedule_preset": "default"}
+
+    def get_notification_settings(self, chat_id: str) -> dict:
+        """Return {chat_id, muted, schedule_preset}. Never raises; returns
+        defaults when no row exists for this chat_id."""
+        if self.fallback:
+            row = self.backup.get("notification_settings", {}).get(chat_id)
+            if not row:
+                return {"chat_id": chat_id, **self._DEFAULT_SETTINGS}
+            return dict(row)
+        with self.conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute(
+                "SELECT chat_id, muted, schedule_preset FROM notification_settings "
+                "WHERE chat_id = %s", (chat_id,))
+            row = cur.fetchone()
+            if row is None:
+                return {"chat_id": chat_id, **self._DEFAULT_SETTINGS}
+            return dict(row)
+
+    def upsert_notification_settings(self, chat_id: str,
+                                      muted: bool | None = None,
+                                      schedule_preset: str | None = None) -> dict:
+        """Partial update — only supplied (non-None) fields are changed.
+        Returns the final state dict."""
+        if self.fallback:
+            ns = self.backup.setdefault("notification_settings", {})
+            current = ns.get(chat_id, {"chat_id": chat_id, **self._DEFAULT_SETTINGS})
+            if muted is not None:
+                current["muted"] = muted
+            if schedule_preset is not None:
+                current["schedule_preset"] = schedule_preset
+            current["chat_id"] = chat_id
+            ns[chat_id] = current
+            self._save_backup()
+            return dict(current)
+        # Build a partial UPDATE + INSERT (upsert)
+        current = self.get_notification_settings(chat_id)
+        new_muted = muted if muted is not None else current["muted"]
+        new_preset = schedule_preset if schedule_preset is not None else current["schedule_preset"]
+        with self.conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO notification_settings (chat_id, muted, schedule_preset, updated_at) "
+                "VALUES (%s, %s, %s, NOW()) "
+                "ON CONFLICT (chat_id) DO UPDATE SET "
+                "muted = EXCLUDED.muted, "
+                "schedule_preset = EXCLUDED.schedule_preset, "
+                "updated_at = NOW()",
+                (chat_id, new_muted, new_preset))
+        return {"chat_id": chat_id, "muted": new_muted, "schedule_preset": new_preset}
+
+    def list_notification_settings(self) -> list[dict]:
+        """All rows in notification_settings ordered by chat_id."""
+        if self.fallback:
+            return sorted(self.backup.get("notification_settings", {}).values(),
+                          key=lambda r: r.get("chat_id", ""))
+        with self.conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute(
+                "SELECT chat_id, muted, schedule_preset, updated_at "
+                "FROM notification_settings ORDER BY chat_id")
+            return [dict(r) for r in cur.fetchall()]
+
     def close(self):
         if self.conn:
             try:
@@ -489,6 +559,16 @@ class MultiStore:
 
     def record_run(self, status, now, quiet):
         self._fan("record_run", status, now, quiet)
+
+    # notification_settings — base only (not mirrored to Sheets)
+    def get_notification_settings(self, chat_id):
+        return self.base.get_notification_settings(chat_id)
+
+    def upsert_notification_settings(self, chat_id, **kwargs):
+        return self.base.upsert_notification_settings(chat_id, **kwargs)
+
+    def list_notification_settings(self):
+        return self.base.list_notification_settings()
 
     def close(self):
         for w in self.writers:

@@ -12,6 +12,11 @@ in **Neon Postgres + Google Sheets** (dual-write), respects overnight quiet
 hours, and sends a daily summary at 21:00 (Asia/Jerusalem). Headless, runs
 unattended via Task Scheduler, with stealth hardening to avoid bot-blocking.
 
+Each Telegram recipient can **mute / unmute** notifications and choose a
+**personal schedule preset** directly in chat via the interactive bot menu.
+A **REST API** (`api.py`) exposes these settings and handles the Telegram
+webhook.
+
 ## Current search criteria (server-side, in the URL)
 
 ```
@@ -157,6 +162,9 @@ of every alert email. Error alerts (`send_block_alert`) go to `GMAIL_USER` only.
 | `TELEGRAM_CHAT_ID_1` | primary Telegram recipient (also the only one for error alerts) |
 | `TELEGRAM_CHAT_ID_2`, `TELEGRAM_CHAT_ID_3`, … | additional Telegram recipients (sequential, stop at first missing) |
 | `YAD2_SEARCH_URL` | *(optional)* override the search URL |
+| `BOT_WEBHOOK_SECRET` | *(optional)* secret token validated in `X-Telegram-Bot-Api-Secret-Token` header (webhook mode) |
+| `BOT_WEBHOOK_URL` | *(optional)* public base URL; used when registering a Telegram webhook |
+| `BOT_POLLING` | `0` — set to `1` to start a polling thread inside `scan.py` (dev/testing only; run `bot.py` separately for continuous interactivity) |
 
 Behaviour toggles (optional): `YAD2_HEADED=1` (visible browser),
 `YAD2_RECORD_VIDEO=0` (disable recording) / `=D:\dir` (redirect),
@@ -164,6 +172,87 @@ Behaviour toggles (optional): `YAD2_HEADED=1` (visible browser),
 `YAD2_FETCH_PHONE=1` (attempt phone reveal — see below),
 `YAD2_MAX_PAGES` / `YAD2_MAX_PER_PAGE` (cap the `--human` walk),
 `YAD2_DETAIL_LIMIT=N` (cap new listings committed per run; useful for test drip — remove when done).
+
+---
+
+## Telegram bot menu
+
+Each recipient can manage their own notification preferences directly in chat without touching the server.
+
+### Start the bot
+
+Run as a **separate long-running process** (recommended — keeps the menu responsive between scanner runs):
+
+```powershell
+.\.venv\Scripts\python.exe bot.py
+```
+
+The bot uses long-polling (`getUpdates`) — no public URL required.
+
+### Usage
+
+Send `/menu` or `/start` to the bot. A settings panel appears:
+
+```
+⚙️ הגדרות התראות
+
+מצב: 📢 פעיל
+🕐 לוח זמנים: ברירת מחדל
+
+[🔕 השתק התראות]  [🕐 לוח זמנים]
+```
+
+**🔕 השתק / 📢 הפעל** — toggle mute for this chat. When muted, the scanner skips this recipient entirely. Changes take effect on the next scan run.
+
+**🕐 לוח זמנים** — choose a personal notification time window:
+
+| Preset | Hours (Asia/Jerusalem) |
+|--------|------------------------|
+| תמיד | 24 / 7 — receive alerts immediately whenever found |
+| שעות יום | 08:00–22:00 |
+| שעות עבודה | 09:00–18:00 |
+| ערב | 18:00–23:00 |
+| ברירת מחדל | Respects the global 23:30–08:30 quiet-hours blackout (default) |
+
+Settings are stored per `chat_id` in the `notification_settings` Postgres table and survive scanner restarts. The `default` preset defers to the global quiet-hours logic; the other presets add a personal restriction on top.
+
+### Webhook mode (optional)
+
+If you have a public URL, register a webhook instead of polling:
+
+```bash
+curl "https://api.telegram.org/bot<TOKEN>/setWebhook?url=<BOT_WEBHOOK_URL>/webhook/telegram&secret_token=<BOT_WEBHOOK_SECRET>"
+```
+
+Then start the API server (see below) — it handles incoming updates via `POST /webhook/telegram`.
+
+---
+
+## REST API
+
+```powershell
+.\.venv\Scripts\python.exe -m uvicorn api:app --host 0.0.0.0 --port 8000
+```
+
+Interactive docs at `http://localhost:8000/docs`.
+
+| Method | Path | Description |
+|--------|------|-------------|
+| `GET` | `/health` | Liveness check |
+| `GET` | `/api/settings` | List all recipients' notification settings |
+| `GET` | `/api/settings/{chat_id}` | Get settings for one Telegram chat |
+| `PUT` | `/api/settings/{chat_id}` | Update `muted` and/or `schedule_preset` |
+| `POST` | `/webhook/telegram` | Telegram bot webhook (validated via `BOT_WEBHOOK_SECRET`) |
+
+**PUT body example:**
+
+```json
+{ "muted": true, "schedule_preset": "evening" }
+```
+
+Valid `schedule_preset` values: `always`, `daytime`, `business`, `evening`, `default`.
+
+Setting `BOT_POLLING=1` before starting the API server also starts the long-polling thread, so you can handle both webhook and polling in the same process.
 
 ---
 
@@ -175,10 +264,7 @@ AND Google Sheets)** so they stay in sync; **reads** come from the best availabl
 fallback when no live backend is reachable. Configure either, both, or neither
 (neither ⇒ JSON-only). A run logs e.g. `storage: reader=neon writers=neon+sheets`.
 
-Four tables (Neon) = four tabs (Sheet): `listings`, `seen`/`seen_listings`,
-`daily_summaries`, `scan_state`. `notified_at IS NULL` is the single
-notification-eligibility rule — the first non-quiet run flushes everything
-accumulated overnight; nothing re-sends.
+Five tables in Neon (four are also mirrored to Sheets tabs): `listings`, `seen`/`seen_listings`, `daily_summaries`, `scan_state`, and `notification_settings` (Neon-only — per-recipient bot preferences). `notified_at IS NULL` is the single notification-eligibility rule — the first non-quiet run flushes everything accumulated overnight; nothing re-sends.
 
 ### Columns on each listing
 - Base: `listing_id, address, neighborhood, city, price, rooms, sqm, floor, property_type`.
@@ -369,11 +455,14 @@ the plaintext `.env` can be deleted — secrets then come only from 1Password.
 | `scraper.py` | two-stage scraper, stealth launch, detail extraction (features, coords→map_url, opt-in phone), video convert/naming |
 | `scraper_human.py` | sequential human-walk scraper (one-tab continuous video) |
 | `filters.py` | feature matching, elevator/feature ✅/❌ flags, map-URL builder |
-| `db.py` | `Store` (Neon + JSON fallback) + `MultiStore`/`get_store` fan-out |
+| `db.py` | `Store` (Neon + JSON fallback) + `MultiStore`/`get_store` fan-out; includes `notification_settings` CRUD |
 | `sheets_store.py` | Google Sheets backend (4 tabs, ✅/❌ comparison columns) |
 | `gauth.py` | unified Google OAuth (one token for Gmail + Sheets) |
-| `notifier.py` | Telegram + Gmail delivery, message formatting |
+| `notifier.py` | Telegram + Gmail delivery, message formatting; per-recipient mute + schedule gate |
 | `summarizer.py` | 21:00 daily summary |
+| `bot_utils.py` | Schedule preset constants (`VALID_PRESETS`, `PRESET_LABELS`) and `is_in_window()` — shared by `bot.py` and `notifier.py` |
+| `bot.py` | Telegram bot — long-polling loop, `/menu` and `/start` command handling, inline keyboard (mute toggle + schedule picker), `setup_menu_button()` |
+| `api.py` | FastAPI server — REST settings API + Telegram webhook endpoint |
 | `task.xml` / `task.op.xml` | Windows Task Scheduler definition (+ `op run` variant) |
 | `reschedule.ps1` | Reinstall the Windows task; `-Mode` selects XML; `-Every "3h"` / `-Cron "…"` override triggers; `-Stop` kills any running instance first; `-NoImmediateRun` suppresses the instant StartWhenAvailable catch-up run |
 | `reset-and-reschedule.ps1` | Reset Neon + Sheets DB then delegate to `reschedule.ps1`; accepts all the same flags (`-Mode`, `-Every`, `-Cron`, `-Stop`, `-NoImmediateRun`) |

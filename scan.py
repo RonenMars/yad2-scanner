@@ -414,6 +414,18 @@ def main(argv=None) -> int:
     args = parse_args(argv)
     mode = resolve_mode(args)
     load_dotenv(PROJECT_DIR / ".env")
+
+    # Optional: start the bot polling thread so recipients can interact with
+    # the menu while the scan process is alive. For continuous interactivity
+    # run `python bot.py` as a separate long-lived process instead.
+    _bot_polling = os.environ.get("BOT_POLLING") == "1"
+    if _bot_polling:
+        import bot as _bot
+        import db as _db_mod
+        _bot_store = _db_mod.get_store()
+        _bot.setup_menu_button()
+        _bot.start_polling(_bot_store)
+
     try:
         if mode == "reset":
             return run_reset()
@@ -427,6 +439,10 @@ def main(argv=None) -> int:
     except Exception:  # noqa: BLE001 — graceful exit, never crash unhandled
         log.exception("fatal error in main")
         return 1
+    finally:
+        if _bot_polling:
+            _bot.stop_polling()
+            _bot_store.close()
 
 
 if __name__ == "__main__":

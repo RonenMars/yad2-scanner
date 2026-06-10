@@ -23,6 +23,8 @@ from email.mime.text import MIMEText
 
 import httpx
 
+import bot_utils
+
 log = logging.getLogger("yad2.notifier")
 
 TG_API = "https://api.telegram.org/bot{token}/{method}"
@@ -65,10 +67,29 @@ def _tg_call(method: str, payload: dict) -> bool:
         return False
 
 
+def _should_send_tg(chat: str, chat_settings: dict | None) -> bool:
+    """Return False if this chat is muted or currently outside its personal
+    schedule window. `chat_settings` is a pre-snapshotted dict keyed by chat_id."""
+    if not chat_settings:
+        return True
+    s = chat_settings.get(chat, {})
+    if s.get("muted"):
+        log.info("skipping tg chat %s — muted", chat)
+        return False
+    preset = s.get("schedule_preset", "default")
+    if preset != "default" and not bot_utils.is_in_window(preset):
+        log.info("skipping tg chat %s — outside window (%s)", chat, preset)
+        return False
+    return True
+
+
 def tg_send_message(text: str, disable_preview: bool = False,
-                    primary_only: bool = False) -> None:
+                    primary_only: bool = False,
+                    chat_settings: dict | None = None) -> None:
     chats = _tg_chats()[:1] if primary_only else _tg_chats()
     for chat in chats:
+        if not _should_send_tg(chat, chat_settings):
+            continue
         ok = _tg_call("sendMessage", {
             "chat_id": chat, "text": text, "parse_mode": "Markdown",
             "disable_web_page_preview": disable_preview,
@@ -78,8 +99,11 @@ def tg_send_message(text: str, disable_preview: bool = False,
         time.sleep(1)  # <=1 msg/sec
 
 
-def tg_send_photo(photo_url: str, caption: str) -> None:
+def tg_send_photo(photo_url: str, caption: str,
+                  chat_settings: dict | None = None) -> None:
     for chat in _tg_chats():
+        if not _should_send_tg(chat, chat_settings):
+            continue
         ok = _tg_call("sendPhoto", {
             "chat_id": chat, "photo": photo_url,
             "caption": caption, "parse_mode": "Markdown",
@@ -267,6 +291,9 @@ def flush_unnotified(store, now: datetime, morning: bool = False,
         log.info("no unnotified listings to flush")
         return 0
 
+    # Snapshot per-chat settings once so they can't change mid-batch.
+    chat_settings = {c: store.get_notification_settings(c) for c in _tg_chats()}
+
     count = len(eligible)
     date_str = now.strftime("%d/%m/%Y")
     if night_summary:
@@ -290,17 +317,19 @@ def flush_unnotified(store, now: datetime, morning: bool = False,
                 f"{x.get('listing_url')} | [פלטפורמה]({_web_url(x)})")
         lines.append("")
         lines.append(f"🌐 [כל הדירות בפלטפורמה]({BASE_WEB_URL}/listings)")
-        tg_send_message("\n".join(lines), disable_preview=True)
+        tg_send_message("\n".join(lines), disable_preview=True,
+                        chat_settings=chat_settings)
         gmail_send(title, _batch_html(eligible, title))
     else:
         # individual messages, throttled
         if night_summary or morning:
-            tg_send_message(title)
+            tg_send_message(title, chat_settings=chat_settings)
         for x in eligible:
             if x.get("thumbnail_url"):
-                tg_send_photo(x["thumbnail_url"], format_listing_tg(x))
+                tg_send_photo(x["thumbnail_url"], format_listing_tg(x),
+                              chat_settings=chat_settings)
             else:
-                tg_send_message(format_listing_tg(x))
+                tg_send_message(format_listing_tg(x), chat_settings=chat_settings)
             subject = (f"🏠 דירה חדשה — {x.get('address') or ''} | "
                        f"₪{x.get('price')}")
             gmail_send(subject, _single_html(x), x.get("thumbnail_url"))
