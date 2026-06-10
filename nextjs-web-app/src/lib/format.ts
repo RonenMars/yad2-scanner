@@ -61,3 +61,36 @@ export function toDateTimeLocal(value: string | null | undefined): string {
   if (!value) return "";
   return value.replace(" ", "T").slice(0, 16);
 }
+
+/**
+ * A UTC ISO timestamp (e.g. a reminder's `scheduledAt`) rendered in the
+ * browser's local timezone as a `<input type="datetime-local">` value.
+ * Unlike `toDateTimeLocal`, this converts the instant — not just the string.
+ */
+export function isoToDateTimeLocal(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return (
+    `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` +
+    `T${pad(d.getHours())}:${pad(d.getMinutes())}`
+  );
+}
+
+/**
+ * A local `<input type="datetime-local">` value converted to a full UTC ISO
+ * timestamp, so the dispatcher's `::timestamptz <= now()` comparison is exact
+ * regardless of server timezone; "" when invalid.
+ */
+export function dateTimeLocalToIso(value: string): string {
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? "" : d.toISOString();
+}
+
+/** A UTC ISO timestamp rendered for display, e.g. "11.6, 14:30"; "" when invalid. */
+export function formatReminderTime(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? "" : dateTime.format(d);
+}

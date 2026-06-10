@@ -52,4 +52,11 @@ await sql`
     AND comments = '[]'::jsonb
 `;
 
+// Scheduled reminders: a JSONB array of { id, message, scheduledAt, sentAt? }.
+// Written by the web app; dispatched by remind.py which stamps sentAt.
+await sql`
+  ALTER TABLE listing_user_meta
+    ADD COLUMN IF NOT EXISTS notifications JSONB NOT NULL DEFAULT '[]'::jsonb
+`;
+
 console.log("✅ listing_user_meta is ready.");

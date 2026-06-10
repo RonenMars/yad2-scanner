@@ -15,6 +15,7 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 
 import { ListingActionLinks } from "@/components/listings/listing-action-links";
 import { MetaPopover } from "@/components/listings/meta-popover";
+import { NotificationPopover } from "@/components/listings/notification-popover";
 import { StatusCell } from "@/components/listings/status-cell";
 import {
 	formatNumber,
@@ -188,6 +189,35 @@ const COLUMNS: ColumnDef<Listing, any>[] = [
 			);
 		},
 	}),
+	col.display({
+		id: "notifications",
+		header: HE.columns.reminders,
+		size: 110,
+		enableSorting: false,
+		cell: (info) => {
+			const l = info.row.original;
+			const pendingCount = l.notifications.filter((n) => !n.sentAt).length;
+			const total = l.notifications.length;
+			return (
+				<NotificationPopover
+					ariaLabel={HE.reminder.heading}
+					autoFocusInput={total === 0}
+					className={
+						pendingCount > 0
+							? "h-full w-full cursor-pointer truncate px-3 text-start hover:text-foreground"
+							: "flex h-full w-full cursor-pointer items-center gap-1 truncate px-3 text-start text-muted hover:text-foreground"
+					}
+					listing={l}
+				>
+					{pendingCount > 0
+						? HE.reminder.pendingCount(pendingCount)
+						: total > 0
+							? HE.reminder.sentCount(total)
+							: HE.reminder.addLabel}
+				</NotificationPopover>
+			);
+		},
+	}),
 	col.accessor("city", {
 		id: "city",
 		header: HE.columns.city,
@@ -223,6 +253,7 @@ const PRIORITY_COLS = [
 	{ id: "neighborhood", size: 120 },
 	{ id: "mamad", size: 60 },
 	{ id: "comment", size: 150 },
+	{ id: "notifications", size: 110 },
 	{ id: "city", size: 90 },
 	{ id: "floor", size: 70 },
 	{ id: "sqm", size: 70 },
@@ -552,7 +583,9 @@ export const VirtualTable = ({
 											{row.getVisibleCells().map((cell) => (
 												<div
 													className={
-														cell.column.id === "comment" || cell.column.id === "status"
+														cell.column.id === "comment" ||
+														cell.column.id === "status" ||
+														cell.column.id === "notifications"
 															? "flex items-stretch"
 															: `truncate px-3 ${alignClass(cell.column.columnDef.meta?.align)}`
 													}

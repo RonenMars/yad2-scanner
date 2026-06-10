@@ -23,6 +23,12 @@ export const DATE_SENSITIVE: ReadonlySet<ListingStatus> = new Set([
   "visit-scheduled",
 ]);
 
+/** Statuses whose selection proposes creating a timed reminder. */
+export const REMINDER_PROPOSAL_STATUSES: ReadonlySet<ListingStatus> = new Set([
+  "no-answer",
+  "call-again-later",
+]);
+
 export interface StatusOption {
   value: ListingStatus;
   label: string;

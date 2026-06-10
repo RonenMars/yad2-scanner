@@ -4,19 +4,26 @@ import { useState } from "react";
 
 import { CommentThread } from "@/components/listings/comment-thread";
 import { FollowUpField, StatusField } from "@/components/listings/meta-fields";
+import { NotificationThread } from "@/components/listings/notification-thread";
+import { ReminderProposalDialog } from "@/components/listings/reminder-proposal-dialog";
 import { useMetaSaver } from "@/components/listings/use-meta-saver";
 import { toDateTimeLocal } from "@/lib/format";
-import { DATE_SENSITIVE, type ListingStatus } from "@/lib/listing-status";
+import {
+  DATE_SENSITIVE,
+  REMINDER_PROPOSAL_STATUSES,
+  type ListingStatus,
+} from "@/lib/listing-status";
 import { HE } from "@/locales/he";
 import type { Listing } from "@/lib/types";
 
 /** Status / follow-up / comments editor shown inside the listing drawer. */
 export const ListingMetaEditor = ({ listing }: { listing: Listing }) => {
-  const { save, pending, error } = useMetaSaver();
+  const { save, addNotification, pending, error } = useMetaSaver();
 
   const [status, setStatus] = useState<ListingStatus>(listing.status);
   const [followUp, setFollowUp] = useState(toDateTimeLocal(listing.followUpAt));
   const [saved, setSaved] = useState(false);
+  const [showProposal, setShowProposal] = useState(false);
   // Last-saved snapshot. The drawer's `listing` prop is server-rendered and
   // won't update after a save, so dirty/saved state tracks this local baseline.
   const [baseline, setBaseline] = useState({
@@ -43,6 +50,7 @@ export const ListingMetaEditor = ({ listing }: { listing: Listing }) => {
     if (result) {
       setBaseline({ status, followUp: showDate ? followUp : "" });
       setSaved(true);
+      if (REMINDER_PROPOSAL_STATUSES.has(status)) setShowProposal(true);
     }
   };
 
@@ -53,6 +61,11 @@ export const ListingMetaEditor = ({ listing }: { listing: Listing }) => {
       <div className="space-y-1">
         <h4 className="text-xs font-medium text-muted">{HE.meta.notes}</h4>
         <CommentThread autoFocus={listing.comments.length === 0} listing={listing} />
+      </div>
+
+      <div className="space-y-1">
+        <h4 className="text-xs font-medium text-muted">{HE.reminder.heading}</h4>
+        <NotificationThread listing={listing} />
       </div>
 
       <StatusField
@@ -83,6 +96,18 @@ export const ListingMetaEditor = ({ listing }: { listing: Listing }) => {
         {error ? <span className="text-xs text-danger">{error}</span> : null}
         {saved && !error && !dirty ? <span className="text-xs text-success">{HE.meta.saved}</span> : null}
       </div>
+
+      {showProposal ? <ReminderProposalDialog
+          listing={listing}
+          onSkip={() => setShowProposal(false)}
+          onSubmit={async (data) => {
+            await addNotification(listingId, {
+              ...data,
+              listingUrl: listing.listingUrl,
+            });
+            setShowProposal(false);
+          }}
+        /> : null}
     </section>
   );
 }

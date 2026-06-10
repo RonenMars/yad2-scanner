@@ -20,11 +20,24 @@ export interface ListingComment {
   createdAt: string;
 }
 
+/** One scheduled reminder for a listing, dispatched by `remind.py`. */
+export interface Notification {
+  id: string;
+  /** Final text to send (listing link baked in when "include link" was on). */
+  message: string;
+  /** ISO timestamp (UTC) of when to dispatch. */
+  scheduledAt: string;
+  /** ISO timestamp stamped by the dispatcher; undefined = still pending. */
+  sentAt?: string;
+}
+
 /** Just the user-editable tracking fields, hydrated onto every `Listing`. */
 export interface ListingMeta {
   status: ListingStatus;
   /** Append-only thread of comments, oldest → newest. */
   comments: ListingComment[];
+  /** Scheduled reminders, oldest → newest. */
+  notifications: Notification[];
   /** ISO-ish datetime string (date+time) for time-sensitive statuses. */
   followUpAt: string | null;
   /** When the meta was last saved; null if never edited. */
