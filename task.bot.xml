@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-16"?>
+<!--
+  Yad2 Bot — Windows Task Scheduler definition.
+
+  Starts bot.py on system boot and keeps it running indefinitely.
+  Restarts automatically if it crashes (PT1M x99).
+  No execution time limit — this is a long-running process.
+
+  IMPORT (PowerShell, elevated):
+    schtasks /Create /TN "Yad2 Bot" /XML "C:\Users\PC\Desktop\dev\yad2-scanner\task.bot.xml" /RU "PC" /RP "*"
+  Or use the helper:
+    .\reschedule-bot.ps1
+-->
+<Task version="1.4" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo>
+    <Description>Yad2 Bot — Telegram interactive menu (long-polling, runs indefinitely).</Description>
+    <URI>\Yad2 Bot</URI>
+  </RegistrationInfo>
+  <Triggers>
+    <!-- Start on boot; 30-second delay to let networking come up -->
+    <BootTrigger>
+      <Delay>PT30S</Delay>
+      <Enabled>true</Enabled>
+    </BootTrigger>
+  </Triggers>
+  <Principals>
+    <Principal id="Author">
+      <UserId>PC</UserId>
+      <LogonType>Password</LogonType>
+      <RunLevel>LeastPrivilege</RunLevel>
+    </Principal>
+  </Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <AllowHardTerminate>true</AllowHardTerminate>
+    <StartWhenAvailable>true</StartWhenAvailable>
+    <RunOnlyIfNetworkAvailable>true</RunOnlyIfNetworkAvailable>
+    <AllowStartOnDemand>true</AllowStartOnDemand>
+    <Enabled>true</Enabled>
+    <Hidden>false</Hidden>
+    <WakeToRun>false</WakeToRun>
+    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
+    <Priority>7</Priority>
+    <RestartOnFailure>
+      <Interval>PT1M</Interval>
+      <Count>99</Count>
+    </RestartOnFailure>
+    <IdleSettings>
+      <StopOnIdleEnd>false</StopOnIdleEnd>
+      <RestartOnIdle>false</RestartOnIdle>
+    </IdleSettings>
+  </Settings>
+  <Actions Context="Author">
+    <Exec>
+      <Command>cmd.exe</Command>
+      <Arguments>/c ""C:\Users\PC\Desktop\dev\yad2-scanner\.venv\Scripts\python.exe" "C:\Users\PC\Desktop\dev\yad2-scanner\bot.py" 2>> "C:\Users\PC\Desktop\dev\yad2-scanner\bot.error.log""</Arguments>
+      <WorkingDirectory>C:\Users\PC\Desktop\dev\yad2-scanner</WorkingDirectory>
+    </Exec>
+  </Actions>
+</Task>
