@@ -47,6 +47,9 @@ export const ReminderProposalDialog = ({
       className="fixed inset-0 z-60 flex items-center justify-center bg-black/60 p-4"
       dir="rtl"
       onClick={(e) => e.stopPropagation()}
+      // Portals bubble through the REACT tree — keep keystrokes from
+      // reaching the table row's open-listing handler.
+      onKeyDown={(e) => e.stopPropagation()}
       onMouseDown={(e) => e.stopPropagation()}
       role="dialog"
     >
