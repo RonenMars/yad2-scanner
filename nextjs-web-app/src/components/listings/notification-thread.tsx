@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 import { useMetaSaver } from "@/components/listings/use-meta-saver";
 import {
@@ -52,11 +53,25 @@ const NotificationForm = ({
 	const [message, setMessage] = useState(initialMessage);
 	const [scheduledAt, setScheduledAt] = useState(initialScheduledAt);
 	const [includeLink, setIncludeLink] = useState(true);
+	// While the native date-time picker popup is open, a full-screen overlay
+	// (below) absorbs the dismissing click so it can't also hit the popover's
+	// close-backdrop — otherwise picking a date and clicking away would close
+	// the whole reminders popover.
+	const [pickerOpen, setPickerOpen] = useState(false);
 	const textareaRef = useRef<HTMLTextAreaElement>(null);
 
 	useEffect(() => {
 		if (autoFocus) textareaRef.current?.focus();
 	}, [autoFocus]);
+
+	const openPicker = (e: React.MouseEvent<HTMLInputElement>) => {
+		try {
+			e.currentTarget.showPicker();
+		} catch {
+			// already open / not supported — the native click behavior still applies
+		}
+		setPickerOpen(true);
+	};
 
 	const valid = message.trim() && dateTimeLocalToIso(scheduledAt);
 
@@ -66,9 +81,28 @@ const NotificationForm = ({
 				aria-label={HE.meta.dateAndTime}
 				className={CONTROL}
 				onChange={(e) => setScheduledAt(e.target.value)}
+				onClick={openPicker}
+				onKeyDown={(e) => {
+					if (e.key === "Escape" || e.key === "Enter") setPickerOpen(false);
+				}}
 				type="datetime-local"
 				value={scheduledAt}
 			/>
+			{pickerOpen && typeof document !== "undefined"
+				? createPortal(
+						<div
+							aria-hidden
+							className="fixed inset-0 z-[55]"
+							onClick={(e) => {
+								e.stopPropagation();
+								e.preventDefault();
+								setPickerOpen(false);
+							}}
+							onMouseDown={(e) => e.stopPropagation()}
+						/>,
+						document.body,
+					)
+				: null}
 			<textarea
 				className={`resize-y ${CONTROL}`}
 				onChange={(e) => setMessage(e.target.value)}
