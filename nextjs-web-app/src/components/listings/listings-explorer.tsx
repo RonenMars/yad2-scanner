@@ -85,11 +85,13 @@ export const ListingsExplorer = ({
       <div className="flex gap-1 self-start rounded-lg border border-border bg-surface p-1" role="tablist">
         <ViewTab
           active={!filters.removed}
+          count={facets.counts.active}
           label={HE.tabs.active}
           onClick={() => setRemovedView(false)}
         />
         <ViewTab
           active={Boolean(filters.removed)}
+          count={facets.counts.removed}
           label={HE.tabs.removed}
           onClick={() => setRemovedView(true)}
         />
@@ -121,17 +123,19 @@ export const ListingsExplorer = ({
 
 const ViewTab = ({
   active,
+  count,
   label,
   onClick,
 }: {
   active: boolean;
+  count: number;
   label: string;
   onClick: () => void;
 }) => {
   return (
     <button
       aria-selected={active}
-      className={`rounded-md px-3 py-1.5 text-sm transition-colors ${
+      className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm transition-colors ${
         active
           ? "bg-surface-raised font-medium text-foreground"
           : "text-muted hover:text-foreground"
@@ -141,6 +145,13 @@ const ViewTab = ({
       type="button"
     >
       {label}
+      <span
+        className={`rounded-full px-1.5 py-0.5 text-xs tabular-nums ${
+          active ? "bg-accent/20 text-foreground" : "bg-surface-raised text-muted"
+        }`}
+      >
+        {count}
+      </span>
     </button>
   );
 }

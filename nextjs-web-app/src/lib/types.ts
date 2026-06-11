@@ -124,4 +124,6 @@ export interface FilterFacets {
   priceRange: { min: number | null; max: number | null };
   roomsRange: { min: number | null; max: number | null };
   sqmRange: { min: number | null; max: number | null };
+  /** Unfiltered totals per view mode, for the active/removed tab counters. */
+  counts: { active: number; removed: number };
 }

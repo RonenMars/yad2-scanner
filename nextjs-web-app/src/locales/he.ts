@@ -23,7 +23,7 @@ export const HE = {
     loadingMore: "טוען עוד…",
   },
   tabs: {
-    active: "פעילות",
+    active: "פעילים",
     removed: "🗑️ הוסרו",
   },
   filter: {

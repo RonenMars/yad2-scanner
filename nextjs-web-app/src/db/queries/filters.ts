@@ -83,7 +83,7 @@ export function buildFilterConditions(filters: ListingFilters): SQL[] {
  * DISTINCT scans plus one aggregate; runs server-side on demand.
  */
 export async function getFilterFacets(): Promise<FilterFacets> {
-  const [cities, neighborhoods, propertyTypes, [bounds]] = await Promise.all([
+  const [cities, neighborhoods, propertyTypes, [bounds], [tabCounts]] = await Promise.all([
     db
       .selectDistinct({ v: listings.city })
       .from(listings)
@@ -109,6 +109,12 @@ export async function getFilterFacets(): Promise<FilterFacets> {
         maxSqm: max(listings.sqm),
       })
       .from(listings),
+    db
+      .select({
+        active: sql<number>`count(*) filter (where ${listings.removedAt} is null)`,
+        removed: sql<number>`count(*) filter (where ${listings.removedAt} is not null)`,
+      })
+      .from(listings),
   ]);
 
   const num = (v: string | number | null | undefined): number | null =>
@@ -125,6 +131,11 @@ export async function getFilterFacets(): Promise<FilterFacets> {
     priceRange: { min: num(bounds?.minPrice), max: num(bounds?.maxPrice) },
     roomsRange: { min: num(bounds?.minRooms), max: num(bounds?.maxRooms) },
     sqmRange: { min: num(bounds?.minSqm), max: num(bounds?.maxSqm) },
+    // count(*) comes back as a bigint string from neon-http — coerce.
+    counts: {
+      active: Number(tabCounts?.active ?? 0),
+      removed: Number(tabCounts?.removed ?? 0),
+    },
   };
 }
 
