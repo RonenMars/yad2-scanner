@@ -81,14 +81,11 @@ export async function removeComment(
 
 export interface AddNotificationInput {
   message: string;
-  /** Full ISO timestamp (UTC) — converted from the datetime-local input client-side. */
   scheduledAt: string;
-  /** Bake the listing URL into the message so the dispatcher sends it as-is. */
   includeLink: boolean;
   listingUrl: string | null;
 }
 
-/** Fields of a pending reminder the user may still edit. */
 export interface NotificationPatch {
   message?: string;
   scheduledAt?: string;
@@ -100,7 +97,6 @@ function assertScheduledAt(value: string): void {
   }
 }
 
-/** Schedule a reminder; the server stamps the id, `remind.py` dispatches it. */
 export async function addNotification(
   listingId: string,
   input: AddNotificationInput,
@@ -125,7 +121,6 @@ export async function addNotification(
   return meta;
 }
 
-/** Edit a reminder's message / schedule by id. */
 export async function updateNotification(
   listingId: string,
   notificationId: string,
@@ -151,7 +146,6 @@ export async function updateNotification(
   return meta;
 }
 
-/** Remove a reminder from a listing by id. */
 export async function removeNotification(
   listingId: string,
   notificationId: string,

@@ -40,10 +40,6 @@ def _tg_token() -> str | None:
 
 
 def _test_mode() -> bool:
-    """When YAD2_NOTIFY_TEST=1, every delivery goes ONLY to the test
-    recipients (TEST_TELEGRAM_CHAT_ID / TEST_GMAIL_USER) — set it when
-    testing any sender (scan.py, remind.py, bot.py) to avoid spamming the
-    real recipient list."""
     return os.environ.get("YAD2_NOTIFY_TEST") == "1"
 
 

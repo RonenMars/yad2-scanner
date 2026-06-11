@@ -8,11 +8,6 @@ import { sql } from "drizzle-orm";
  */
 type CommentRow = { id: string; body: string; createdAt: string };
 
-/**
- * One entry in `listing_user_meta.notifications`. Kept structurally in sync
- * with the `Notification` interface in `@/lib/types` (declared inline here to
- * avoid a circular import — types.ts imports this table).
- */
 type NotificationRow = {
   id: string;
   message: string;
@@ -41,7 +36,6 @@ export const listingUserMeta = pgTable("listing_user_meta", {
     .$type<CommentRow[]>()
     .notNull()
     .default(sql`'[]'::jsonb`),
-  /** Scheduled reminders; dispatched by `remind.py` which stamps `sentAt`. */
   notifications: jsonb()
     .$type<NotificationRow[]>()
     .notNull()

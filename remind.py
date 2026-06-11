@@ -1,23 +1,3 @@
-"""
-remind.py — dispatch due listing reminders via Telegram + Gmail.
-
-The web app stores user-scheduled reminders in listing_user_meta.notifications
-(a JSONB array of {id, message, scheduledAt, sentAt?}). This script finds the
-entries whose scheduledAt has passed and sentAt is missing, sends each via
-notifier.tg_send_message + notifier.gmail_send, and stamps sentAt so they are
-never re-sent. Intended to run every 5 minutes from Windows Task Scheduler:
-
-    python C:\\Users\\PC\\Desktop\\dev\\yad2-scanner\\remind.py
-    (working dir: C:\\Users\\PC\\Desktop\\dev\\yad2-scanner)
-
-Pass --test (or set YAD2_NOTIFY_TEST=1) to deliver ONLY to the test
-recipients (TEST_TELEGRAM_CHAT_ID / TEST_GMAIL_USER in .env) instead of the
-real recipient list — see notifier._test_mode().
-
-Delivery is best-effort (notifier never raises); a notification is stamped
-after its send attempt, mirroring the scanner's flush semantics.
-"""
-
 from __future__ import annotations
 
 import html
@@ -46,7 +26,6 @@ logging.basicConfig(level=logging.INFO,
                     format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("yad2.remind")
 
-# Rows that contain at least one due, unsent notification.
 DUE_ROWS_SQL = """
 SELECT lum.listing_id, lum.notifications
 FROM listing_user_meta lum

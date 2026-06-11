@@ -91,7 +91,6 @@ export async function removeListingComment(
   return writeComments(listingId, next);
 }
 
-/** Read the current notifications for a listing (empty if no meta row yet). */
 async function currentNotifications(listingId: string): Promise<Notification[]> {
   const [row] = await db
     .select({ notifications: listingUserMeta.notifications })
@@ -101,7 +100,6 @@ async function currentNotifications(listingId: string): Promise<Notification[]> 
   return (row?.notifications as Notification[] | null) ?? [];
 }
 
-/** Persist a new notifications array, creating the meta row if needed. */
 async function writeNotifications(
   listingId: string,
   notifications: Notification[],
@@ -117,7 +115,6 @@ async function writeNotifications(
   return toMeta(row);
 }
 
-/** Append a notification (server-stamped id) to a listing's reminders. */
 export async function addListingNotification(
   listingId: string,
   notification: Notification,
@@ -126,7 +123,6 @@ export async function addListingNotification(
   return writeNotifications(listingId, next);
 }
 
-/** Patch a notification's message / schedule by id. */
 export async function updateListingNotification(
   listingId: string,
   notificationId: string,
@@ -138,7 +134,6 @@ export async function updateListingNotification(
   return writeNotifications(listingId, next);
 }
 
-/** Remove a notification by id from a listing's reminders. */
 export async function removeListingNotification(
   listingId: string,
   notificationId: string,

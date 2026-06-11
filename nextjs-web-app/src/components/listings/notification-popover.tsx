@@ -7,12 +7,6 @@ import { NotificationThread } from "@/components/listings/notification-thread";
 import { HE } from "@/locales/he";
 import type { Listing } from "@/lib/types";
 
-/**
- * A clickable trigger that opens a portaled popover hosting the listing's
- * reminder thread. On mobile (<768px) it opens full-screen; on desktop it
- * opens as a positioned popover near the trigger. Portaled to <body> to
- * escape the virtualized row's `transform` + overflow. Mirrors MetaPopover.
- */
 export const NotificationPopover = ({
   listing,
   ariaLabel,
@@ -64,15 +58,11 @@ export const NotificationPopover = ({
       {open &&
         typeof document !== "undefined" ? createPortal(
           mobile ? (
-            // Full-screen sheet on mobile
             <div
               aria-modal="true"
               className="fixed inset-0 z-50 flex flex-col bg-surface"
               dir="rtl"
               onClick={(e) => e.stopPropagation()}
-              // Portals bubble through the REACT tree, so keystrokes in the
-              // form would reach the table row and Space/Enter would open the
-              // listing.
               onKeyDown={(e) => e.stopPropagation()}
               onMouseDown={(e) => e.stopPropagation()}
               role="dialog"
@@ -93,7 +83,6 @@ export const NotificationPopover = ({
               </div>
             </div>
           ) : (
-            // Positioned popover on desktop
             <>
               <div
                 aria-hidden

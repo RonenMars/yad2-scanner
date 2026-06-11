@@ -10,11 +10,6 @@ import type { Listing } from "@/lib/types";
 const CONTROL =
   "rounded-md border border-border bg-surface px-2 py-1.5 text-sm text-foreground placeholder:text-faint focus:outline-none focus:ring-2 focus:ring-accent";
 
-/**
- * Full-screen portaled modal proposing a reminder right after a status change
- * to a `REMINDER_PROPOSAL_STATUSES` value. Pre-fills tomorrow at the same
- * time and a "call {address}" message; the parent persists on submit.
- */
 export const ReminderProposalDialog = ({
   listing,
   onSubmit,
@@ -47,8 +42,6 @@ export const ReminderProposalDialog = ({
       className="fixed inset-0 z-60 flex items-center justify-center bg-black/60 p-4"
       dir="rtl"
       onClick={(e) => e.stopPropagation()}
-      // Portals bubble through the REACT tree — keep keystrokes from
-      // reaching the table row's open-listing handler.
       onKeyDown={(e) => e.stopPropagation()}
       onMouseDown={(e) => e.stopPropagation()}
       role="dialog"

@@ -41,10 +41,6 @@ html {
 	scrollbar-gutter: stable;
 }
 
-/* Native date/time inputs: opt the control into the browser's dark mode so
-   the picker popup, its calendar icon, and the field's selection highlights
-   all render dark to match the app theme (the popup is native UI — it can't
-   take our exact palette, only the browser's dark variant). */
 input[type="datetime-local"],
 input[type="date"],
 input[type="time"] {

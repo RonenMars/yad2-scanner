@@ -70,9 +70,6 @@ export const MetaPopover = ({
               className="fixed inset-0 z-50 flex flex-col bg-surface"
               dir="rtl"
               onClick={(e) => e.stopPropagation()}
-              // Portals bubble through the REACT tree, so keystrokes in the
-              // textarea would reach the table row and Space/Enter would open
-              // the listing.
               onKeyDown={(e) => e.stopPropagation()}
               onMouseDown={(e) => e.stopPropagation()}
               role="dialog"

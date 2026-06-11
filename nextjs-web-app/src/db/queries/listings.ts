@@ -92,7 +92,6 @@ function hydrateComments(m: ListingUserMetaRecord | null): ListingComment[] {
   return [];
 }
 
-/** The scheduled reminders for a meta row (absent row → none). */
 function hydrateNotifications(m: ListingUserMetaRecord | null): Notification[] {
   return (m?.notifications as Notification[] | undefined) ?? [];
 }

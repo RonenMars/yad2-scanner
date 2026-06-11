@@ -15,16 +15,9 @@ import type { Listing, Notification } from "@/lib/types";
 const CONTROL =
 	"rounded-md border border-border bg-surface px-2 py-1.5 text-sm text-foreground placeholder:text-faint focus:outline-none focus:ring-2 focus:ring-accent";
 
-/** Local datetime-local value for "now + 24h" — the default reminder slot. */
 const defaultScheduledAt = () =>
 	isoToDateTimeLocal(new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString());
 
-/**
- * Shared add/edit form for a reminder: schedule (datetime-local, kept in the
- * browser's local time and converted to UTC ISO on submit), message, and — for
- * new reminders only — an "include link" checkbox baking the listing URL into
- * the message server-side.
- */
 const NotificationForm = ({
 	initialMessage,
 	initialScheduledAt,
@@ -53,10 +46,6 @@ const NotificationForm = ({
 	const [message, setMessage] = useState(initialMessage);
 	const [scheduledAt, setScheduledAt] = useState(initialScheduledAt);
 	const [includeLink, setIncludeLink] = useState(true);
-	// While the native date-time picker popup is open, a full-screen overlay
-	// (below) absorbs the dismissing click so it can't also hit the popover's
-	// close-backdrop — otherwise picking a date and clicking away would close
-	// the whole reminders popover.
 	const [pickerOpen, setPickerOpen] = useState(false);
 	const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -67,9 +56,7 @@ const NotificationForm = ({
 	const openPicker = (e: React.MouseEvent<HTMLInputElement>) => {
 		try {
 			e.currentTarget.showPicker();
-		} catch {
-			// already open / not supported — the native click behavior still applies
-		}
+		} catch {}
 		setPickerOpen(true);
 	};
 
@@ -153,13 +140,6 @@ const NotificationForm = ({
 	);
 }
 
-/**
- * The reminder thread for a listing: existing reminders newest-first (pending
- * ones editable/deletable, sent ones muted with their dispatch time) plus an
- * add form pre-filled to "tomorrow, same time". Saves immediately and patches
- * the React Query cache, so `listing.notifications` reflects the latest on the
- * next render. Shared by the table's inline popover and the drawer editor.
- */
 export const NotificationThread = ({
 	listing,
 	autoFocus,
@@ -170,13 +150,11 @@ export const NotificationThread = ({
 	const { addNotification, updateNotification, removeNotification, pending, error } =
 		useMetaSaver();
 	const [editingId, setEditingId] = useState<string | null>(null);
-	// Remounts the add form after a successful save to reset its fields.
 	const [formKey, setFormKey] = useState(0);
 
 	const listingId = listing.listingId;
 	if (!listingId) return null;
 
-	// Newest first for display; the stored array is oldest → newest.
 	const notifications = [...listing.notifications].reverse();
 
 	const onAdd = async (data: {
