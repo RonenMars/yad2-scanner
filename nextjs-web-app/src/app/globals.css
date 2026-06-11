@@ -41,12 +41,14 @@ html {
 	scrollbar-gutter: stable;
 }
 
-/* Native date/time inputs: Chrome's default calendar icon is black and
-   invisible on the dark inputs — render it white. */
-input[type="datetime-local"]::-webkit-calendar-picker-indicator,
-input[type="date"]::-webkit-calendar-picker-indicator,
-input[type="time"]::-webkit-calendar-picker-indicator {
-	filter: invert(1);
+/* Native date/time inputs: opt the control into the browser's dark mode so
+   the picker popup, its calendar icon, and the field's selection highlights
+   all render dark to match the app theme (the popup is native UI — it can't
+   take our exact palette, only the browser's dark variant). */
+input[type="datetime-local"],
+input[type="date"],
+input[type="time"] {
+	color-scheme: dark;
 }
 
 body {
