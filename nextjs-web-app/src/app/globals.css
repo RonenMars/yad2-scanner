@@ -41,6 +41,14 @@ html {
 	scrollbar-gutter: stable;
 }
 
+/* Native date/time inputs: Chrome's default calendar icon is black and
+   invisible on the dark inputs — render it white. */
+input[type="datetime-local"]::-webkit-calendar-picker-indicator,
+input[type="date"]::-webkit-calendar-picker-indicator,
+input[type="time"]::-webkit-calendar-picker-indicator {
+	filter: invert(1);
+}
+
 body {
 	background: var(--background);
 	color: var(--foreground);
