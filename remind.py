@@ -10,6 +10,10 @@ never re-sent. Intended to run every 5 minutes from Windows Task Scheduler:
     python C:\\Users\\PC\\Desktop\\dev\\yad2-scanner\\remind.py
     (working dir: C:\\Users\\PC\\Desktop\\dev\\yad2-scanner)
 
+Pass --test (or set YAD2_NOTIFY_TEST=1) to deliver ONLY to the test
+recipients (TEST_TELEGRAM_CHAT_ID / TEST_GMAIL_USER in .env) instead of the
+real recipient list — see notifier._test_mode().
+
 Delivery is best-effort (notifier never raises); a notification is stamped
 after its send attempt, mirroring the scanner's flush semantics.
 """
@@ -19,12 +23,16 @@ from __future__ import annotations
 import html
 import json
 import logging
+import os
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
 PROJECT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(PROJECT_DIR))
+
+if "--test" in sys.argv:
+    os.environ["YAD2_NOTIFY_TEST"] = "1"
 
 from dotenv import load_dotenv  # noqa: E402
 
@@ -75,7 +83,6 @@ def _reminder_html(message: str) -> str:
 
 
 def main() -> int:
-    import os
     url = os.environ.get("DATABASE_URL")
     if not url:
         log.error("DATABASE_URL is not set — aborting")

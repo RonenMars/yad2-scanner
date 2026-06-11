@@ -39,7 +39,21 @@ def _tg_token() -> str | None:
     return os.environ.get("TELEGRAM_BOT_TOKEN")
 
 
+def _test_mode() -> bool:
+    """When YAD2_NOTIFY_TEST=1, every delivery goes ONLY to the test
+    recipients (TEST_TELEGRAM_CHAT_ID / TEST_GMAIL_USER) — set it when
+    testing any sender (scan.py, remind.py, bot.py) to avoid spamming the
+    real recipient list."""
+    return os.environ.get("YAD2_NOTIFY_TEST") == "1"
+
+
 def _tg_chats() -> list[str]:
+    if _test_mode():
+        c = os.environ.get("TEST_TELEGRAM_CHAT_ID")
+        if not c:
+            log.warning("YAD2_NOTIFY_TEST=1 but TEST_TELEGRAM_CHAT_ID not set "
+                        "— skipping Telegram")
+        return [c] if c else []
     chats, i = [], 1
     while True:
         c = os.environ.get(f"TELEGRAM_CHAT_ID_{i}")
@@ -135,6 +149,12 @@ def _get_gmail_service():
 
 
 def _gmail_recipients() -> list[str]:
+    if _test_mode():
+        r = os.environ.get("TEST_GMAIL_USER")
+        if not r:
+            log.warning("YAD2_NOTIFY_TEST=1 but TEST_GMAIL_USER not set "
+                        "— skipping email")
+        return [r] if r else []
     sender = os.environ.get("GMAIL_USER", "")
     extras, i = [], 2
     while True:
