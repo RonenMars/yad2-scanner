@@ -22,6 +22,10 @@ export const HE = {
     noResults: "אין תוצאות",
     loadingMore: "טוען עוד…",
   },
+  tabs: {
+    active: "פעילות",
+    removed: "🗑️ הוסרו",
+  },
   filter: {
     heading: "סינון",
     loading: "טוען…",
@@ -94,6 +98,7 @@ export const HE = {
     separator: "·",
     details: "פרטים",
     viewFull: "פרטים מלאים ←",
+    removedBanner: (date: string) => `🗑️ המודעה הוסרה מיד2 ב-${date}`,
   },
   nav: {
     brand: "Boubik-Bait",

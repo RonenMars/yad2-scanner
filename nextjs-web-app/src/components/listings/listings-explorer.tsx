@@ -7,6 +7,7 @@ import { FilterBar } from "@/components/listings/filter-bar";
 import { ListingDrawer } from "@/components/listings/listing-drawer";
 import { VirtualTable } from "@/components/listings/virtual-table";
 import { buildListingParams } from "@/lib/listing-params";
+import { HE } from "@/locales/he";
 import type {
   FilterFacets,
   ListingFilters,
@@ -38,7 +39,11 @@ export const ListingsExplorer = ({
   initialSort?: ListingSort;
   facets: FilterFacets;
 }) => {
-  const [filters, setFilters] = useState<ListingFilters>({});
+  // The removed/active view mode IS seeded from the URL (unlike the other
+  // filters) so the removed tab is deep-linkable and survives reloads.
+  const [filters, setFilters] = useState<ListingFilters>(
+    _initialFilters.removed ? { removed: true } : {},
+  );
   const [sort, setSort] = useState<ListingSort | undefined>(initialSort);
 
   const params = useMemo(
@@ -72,8 +77,23 @@ export const ListingsExplorer = ({
     [query.data],
   );
 
+  const setRemovedView = (removed: boolean) =>
+    setFilters((f) => (Boolean(f.removed) === removed ? f : { ...f, removed: removed || undefined }));
+
   return (
     <div className="flex flex-col gap-4">
+      <div className="flex gap-1 self-start rounded-lg border border-border bg-surface p-1" role="tablist">
+        <ViewTab
+          active={!filters.removed}
+          label={HE.tabs.active}
+          onClick={() => setRemovedView(false)}
+        />
+        <ViewTab
+          active={Boolean(filters.removed)}
+          label={HE.tabs.removed}
+          onClick={() => setRemovedView(true)}
+        />
+      </div>
       <FilterBar
         facets={facets}
         filters={filters}
@@ -96,5 +116,31 @@ export const ListingsExplorer = ({
         <ListingDrawer />
       </Suspense>
     </div>
+  );
+}
+
+const ViewTab = ({
+  active,
+  label,
+  onClick,
+}: {
+  active: boolean;
+  label: string;
+  onClick: () => void;
+}) => {
+  return (
+    <button
+      aria-selected={active}
+      className={`rounded-md px-3 py-1.5 text-sm transition-colors ${
+        active
+          ? "bg-surface-raised font-medium text-foreground"
+          : "text-muted hover:text-foreground"
+      }`}
+      onClick={onClick}
+      role="tab"
+      type="button"
+    >
+      {label}
+    </button>
   );
 }

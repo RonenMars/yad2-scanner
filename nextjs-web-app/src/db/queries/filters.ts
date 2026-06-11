@@ -37,6 +37,14 @@ function amenityMatch(syns: readonly string[]): SQL {
 export function buildFilterConditions(filters: ListingFilters): SQL[] {
   const conds: SQL[] = [];
 
+  // Active vs. removed is a view mode, not an optional filter: every query
+  // shows exactly one of the two sets, active by default.
+  conds.push(
+    filters.removed
+      ? (isNotNull(listings.removedAt) as SQL)
+      : (isNull(listings.removedAt) as SQL),
+  );
+
   if (filters.city) conds.push(eq(listings.city, filters.city));
   if (filters.neighborhood)
     conds.push(eq(listings.neighborhood, filters.neighborhood));

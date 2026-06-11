@@ -20,6 +20,11 @@ export const ListingDetail = ({ listing }: { listing: Listing }) => {
 
   return (
     <article className="space-y-5">
+      {listing.removedAt ? (
+        <div className="rounded-md border border-red-900 bg-red-950/50 px-3 py-2 text-sm text-red-400">
+          {HE.detail.removedBanner(listing.removedAt.slice(0, 10))}
+        </div>
+      ) : null}
       <header className="space-y-1">
         <div className="text-2xl font-bold text-foreground">
           {formatPrice(listing.price)}

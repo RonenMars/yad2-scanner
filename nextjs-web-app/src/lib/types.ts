@@ -97,6 +97,8 @@ export interface ListingFilters {
   amenities?: AmenityKey[];
   /** Restrict to listings with any of these tracking statuses. */
   status?: ListingStatus[];
+  /** Show listings removed from Yad2 instead of active ones (default: active only). */
+  removed?: boolean;
 }
 
 export interface ListingsQuery {

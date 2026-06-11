@@ -62,6 +62,8 @@ export function parseListingFilters(sp: URLSearchParams): ListingFilters {
     .filter(isListingStatus);
   if (status.length) filters.status = status;
 
+  if (sp.get("removed") === "1") filters.removed = true;
+
   return filters;
 }
 
@@ -103,6 +105,7 @@ export function buildListingParams(
   if (filters.mamad) sp.set("mamad", "1");
   if (filters.amenities?.length) sp.set("amenities", filters.amenities.join(","));
   if (filters.status?.length) sp.set("status", filters.status.join(","));
+  if (filters.removed) sp.set("removed", "1");
   if (sort) {
     sp.set("sort", sort.field);
     sp.set("dir", sort.dir);
