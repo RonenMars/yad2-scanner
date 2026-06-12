@@ -1,10 +1,16 @@
 import { defineConfig, globalIgnores } from "eslint/config";
 import { createRequire } from "module";
-import nextVitals from "eslint-config-next/core-web-vitals";
-import nextTs from "eslint-config-next/typescript";
+import nextPlugin from "@next/eslint-plugin-next";
+import reactHooks from "eslint-plugin-react-hooks";
+import tseslint from "typescript-eslint";
 
 const require = createRequire(import.meta.url);
 const localRules = require("./eslint-local-rules.cjs");
+
+// eslint-config-next is gone: its bundled eslint-plugin-react has no eslint-10
+// compatible release, so the react/* rules were sacrificed (see git history)
+// and the surviving pieces — typescript-eslint, react-hooks, @next/next — are
+// composed directly from their eslint-10-ready packages.
 
 // All UI Hebrew strings must live in src/locales/he.ts, not inline in .tsx files.
 const hebrewPattern = /[א-ת]/;
@@ -36,8 +42,9 @@ const noHebrewLiteralPlugin = {
 };
 
 const eslintConfig = defineConfig([
-	...nextVitals,
-	...nextTs,
+	...tseslint.configs.recommended,
+	reactHooks.configs.flat["recommended-latest"],
+	nextPlugin.configs["core-web-vitals"],
 	globalIgnores([
 		".next/**",
 		"out/**",
@@ -60,38 +67,6 @@ const eslintConfig = defineConfig([
 		},
 	},
 	{
-		files: ["**/*.{tsx,jsx}"],
-		rules: {
-			"react/prefer-stateless-function": "error",
-			"react/no-unused-prop-types": "error",
-			"react/jsx-pascal-case": "error",
-			"react/no-children-prop": "error",
-			"react/no-danger": "error",
-			"react/no-danger-with-children": "error",
-			"react/no-unstable-nested-components": ["error", { allowAsProps: true }],
-			"react/jsx-fragments": "error",
-			"react/destructuring-assignment": ["error", "always", { destructureInSignature: "always" }],
-			"react/jsx-no-leaked-render": ["error", { validStrategies: ["ternary"] }],
-			"react/jsx-max-depth": ["error", { max: 8 }],
-			"react/function-component-definition": ["error", { namedComponents: "arrow-function" }],
-			"react/jsx-key": [
-				"error",
-				{
-					checkFragmentShorthand: true,
-					checkKeyMustBeforeSpread: true,
-					warnOnDuplicates: true,
-				},
-			],
-			"react/jsx-no-useless-fragment": "warn",
-			"react/jsx-curly-brace-presence": "warn",
-			"react/no-typos": "warn",
-			"react/self-closing-comp": "warn",
-			"react/jsx-sort-props": "warn",
-			"react/react-in-jsx-scope": "off",
-			"react/prop-types": "off",
-		},
-	},
-	{
 		files: ["**/*.tsx"],
 		plugins: {
 			local: noHebrewLiteralPlugin,
@@ -107,11 +82,6 @@ const eslintConfig = defineConfig([
 	{
 		files: ["scripts/**"],
 		rules: { "no-console": "off" },
-	},
-	// Next.js App Router route files conventionally use export default function
-	{
-		files: ["src/app/**/*.tsx"],
-		rules: { "react/function-component-definition": "off" },
 	},
 ]);
 
