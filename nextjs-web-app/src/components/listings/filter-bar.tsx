@@ -40,7 +40,9 @@ export const FilterBar = ({
     patch({ status: set.size ? [...set] : undefined });
   };
 
-  const clear = () => onChange({});
+  // Clearing resets filters but stays on the current active/removed tab —
+  // the view mode is navigation, not a filter.
+  const clear = () => onChange(filters.removed ? { removed: true } : {});
   const activeCount =
     [
       filters.city,

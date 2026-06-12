@@ -275,6 +275,24 @@ def _single_html(x: dict) -> str:
     )
 
 
+def _removed_batch_html(listings: list) -> str:
+    rows = "".join(
+        f"<tr><td style='padding:8px;border-bottom:1px solid #eee'>"
+        f"<b>{x.get('address') or ''}</b>, "
+        f"{x.get('neighborhood') or x.get('city') or ''}<br>"
+        f"₪{x.get('price')}<br>"
+        f"<a href='{x.get('listing_url')}'>🔗 המודעה ביד2 (הוסרה)</a>"
+        f"</td></tr>"
+        for x in listings)
+    return (
+        f"<div dir='rtl' style='font-family:Arial,sans-serif'>"
+        f"<h2>🗑️ מודעות שהוסרו מ-Yad2</h2>"
+        f"<p>המודעות הבאות נשלחו אליך בעבר אך כבר אינן מופיעות באתר:</p>"
+        f"<table style='border-collapse:collapse;width:100%'>{rows}</table>"
+        f"</div>"
+    )
+
+
 def _batch_html(listings: list, title: str) -> str:
     rows = "".join(format_listing_html(x) for x in listings)
     return (
@@ -352,6 +370,39 @@ def flush_unnotified(store, now: datetime, morning: bool = False,
 
     store.mark_notified([x["listing_id"] for x in eligible], now)
     log.info("marked %s listings notified", count)
+    return count
+
+
+def flush_removed(store, now: datetime) -> int:
+    """Alert that previously-notified listings disappeared from Yad2, then
+    stamp removal_notified_at. Caller enforces the quiet-hours gate (same as
+    flush_unnotified). Returns the number alerted."""
+    removed = store.get_removed_unnotified()
+    if not removed:
+        return 0
+    chat_settings = {c: store.get_notification_settings(c) for c in _tg_chats()}
+    count = len(removed)
+    log.info("flushing %s removal alerts (consolidated=%s)", count, count > 3)
+    if count > 3:
+        lines = [f"🗑️ {count} מודעות הוסרו מ-Yad2", ""]
+        for x in removed:
+            lines.append(
+                f"• {x.get('address') or ''} | ₪{x.get('price')} | "
+                f"{x.get('neighborhood') or x.get('city') or ''} — "
+                f"{x.get('listing_url')}")
+        tg_send_message("\n".join(lines), disable_preview=True,
+                        chat_settings=chat_settings)
+    else:
+        for x in removed:
+            msg = (f"🗑️ *מודעה הוסרה*\n"
+                   f"{x.get('address') or ''} | ₪{x.get('price')} | "
+                   f"{x.get('neighborhood') or x.get('city') or ''}\n"
+                   f"{x.get('listing_url')}")
+            tg_send_message(msg, disable_preview=True,
+                            chat_settings=chat_settings)
+    gmail_send(f"🗑️ {count} מודעות הוסרו", _removed_batch_html(removed))
+    store.mark_removal_notified([x["listing_id"] for x in removed], now)
+    log.info("marked %s removal alerts notified", count)
     return count
 
 

@@ -23,6 +23,8 @@ export const listings = pgTable("listings", {
 	notifiedAt: timestamp("notified_at", { mode: 'string' }),
 	lastSeen: date("last_seen"),
 	priceHistory: jsonb("price_history"),
+	removedAt: timestamp("removed_at", { withTimezone: true, mode: 'string' }),
+	removalNotifiedAt: timestamp("removal_notified_at", { withTimezone: true, mode: 'string' }),
 }, (table) => [
 	unique("listings_listing_id_key").on(table.listingId),
 ]);

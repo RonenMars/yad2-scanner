@@ -37,6 +37,14 @@ function amenityMatch(syns: readonly string[]): SQL {
 export function buildFilterConditions(filters: ListingFilters): SQL[] {
   const conds: SQL[] = [];
 
+  // Active vs. removed is a view mode, not an optional filter: every query
+  // shows exactly one of the two sets, active by default.
+  conds.push(
+    filters.removed
+      ? (isNotNull(listings.removedAt) as SQL)
+      : (isNull(listings.removedAt) as SQL),
+  );
+
   if (filters.city) conds.push(eq(listings.city, filters.city));
   if (filters.neighborhood)
     conds.push(eq(listings.neighborhood, filters.neighborhood));
@@ -75,7 +83,7 @@ export function buildFilterConditions(filters: ListingFilters): SQL[] {
  * DISTINCT scans plus one aggregate; runs server-side on demand.
  */
 export async function getFilterFacets(): Promise<FilterFacets> {
-  const [cities, neighborhoods, propertyTypes, [bounds]] = await Promise.all([
+  const [cities, neighborhoods, propertyTypes, [bounds], [tabCounts]] = await Promise.all([
     db
       .selectDistinct({ v: listings.city })
       .from(listings)
@@ -101,6 +109,12 @@ export async function getFilterFacets(): Promise<FilterFacets> {
         maxSqm: max(listings.sqm),
       })
       .from(listings),
+    db
+      .select({
+        active: sql<number>`count(*) filter (where ${listings.removedAt} is null)`,
+        removed: sql<number>`count(*) filter (where ${listings.removedAt} is not null)`,
+      })
+      .from(listings),
   ]);
 
   const num = (v: string | number | null | undefined): number | null =>
@@ -117,6 +131,11 @@ export async function getFilterFacets(): Promise<FilterFacets> {
     priceRange: { min: num(bounds?.minPrice), max: num(bounds?.maxPrice) },
     roomsRange: { min: num(bounds?.minRooms), max: num(bounds?.maxRooms) },
     sqmRange: { min: num(bounds?.minSqm), max: num(bounds?.maxSqm) },
+    // count(*) comes back as a bigint string from neon-http — coerce.
+    counts: {
+      active: Number(tabCounts?.active ?? 0),
+      removed: Number(tabCounts?.removed ?? 0),
+    },
   };
 }
 

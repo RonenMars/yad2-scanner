@@ -45,12 +45,20 @@ def send_summary(store, notifier, now: datetime, force: bool = False) -> bool:
     new_count = len(today_listings)
     date_str = now.strftime("%d/%m/%Y")
 
+    removed_today = store.count_removed_on(day)
+    removed_tg = (f"\n🗑️ {removed_today} מודעות הוסרו היום"
+                  if removed_today else "")
+    removed_html = (f"<p>🗑️ {removed_today} מודעות הוסרו היום</p>"
+                    if removed_today else "")
+
     if new_count == 0:
         tg_text = (f"📊 *סיכום יומי — {date_str}*\n"
-                   "לא נמצאו דירות חדשות היום התואמות את הקריטריונים")
+                   "לא נמצאו דירות חדשות היום התואמות את הקריטריונים"
+                   + removed_tg)
         html = (f"<div dir='rtl' style='font-family:Arial'>"
                 f"<h2>📊 סיכום יומי — {date_str}</h2>"
-                f"<p>לא נמצאו דירות חדשות היום התואמות את הקריטריונים</p></div>")
+                f"<p>לא נמצאו דירות חדשות היום התואמות את הקריטריונים</p>"
+                f"{removed_html}</div>")
         notifier.send_summary_message(f"📊 סיכום יומי — {date_str}", tg_text, html)
         _insert(store, day, 0, None, None, None, None, [], [], now)
         return True
@@ -92,6 +100,7 @@ def send_summary(store, notifier, now: datetime, force: bool = False) -> bool:
         f"📈 מגמה מול 7 ימים: {trend_str}\n"
         f"🏆 3 הזולות ביותר:\n" + ("\n".join(top_lines) or "—") + "\n"
         f"📉 ירידות מחיר:\n" + ("\n".join(drop_lines) or "אין")
+        + removed_tg
     )
 
     html = (
@@ -109,7 +118,7 @@ def send_summary(store, notifier, now: datetime, force: bool = False) -> bool:
         ("".join(f"<li>₪{x.get('price')} ({x.get('delta')}) "
                  f"<a href='{x.get('listing_url')}'>קישור</a></li>" for x in drops)
          or "<li>אין</li>") +
-        "</ul></div>"
+        f"</ul>{removed_html}</div>"
     )
 
     notifier.send_summary_message(f"📊 סיכום יומי — {date_str}", tg_text, html)

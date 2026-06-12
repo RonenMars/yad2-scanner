@@ -97,6 +97,8 @@ export interface ListingFilters {
   amenities?: AmenityKey[];
   /** Restrict to listings with any of these tracking statuses. */
   status?: ListingStatus[];
+  /** Show listings removed from Yad2 instead of active ones (default: active only). */
+  removed?: boolean;
 }
 
 export interface ListingsQuery {
@@ -122,4 +124,6 @@ export interface FilterFacets {
   priceRange: { min: number | null; max: number | null };
   roomsRange: { min: number | null; max: number | null };
   sqmRange: { min: number | null; max: number | null };
+  /** Unfiltered totals per view mode, for the active/removed tab counters. */
+  counts: { active: number; removed: number };
 }
