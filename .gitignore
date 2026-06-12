@@ -11,5 +11,6 @@ __pycache__/
 venv/
 videos/
 .user-data/
+.claude/worktrees/
 .claude/.worktrees/
 .codex/.worktrees/
