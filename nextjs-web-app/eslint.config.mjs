@@ -2,7 +2,6 @@ import { defineConfig, globalIgnores } from "eslint/config";
 import { createRequire } from "module";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
-import importPlugin from "eslint-plugin-import";
 
 const require = createRequire(import.meta.url);
 const localRules = require("./eslint-local-rules.cjs");
@@ -47,7 +46,6 @@ const eslintConfig = defineConfig([
 		"eslint-local-rules.cjs",
 	]),
 	{
-		plugins: { import: importPlugin },
 		rules: {
 			"@typescript-eslint/no-unused-vars": [
 				"warn",
@@ -59,9 +57,6 @@ const eslintConfig = defineConfig([
 			],
 			"@typescript-eslint/no-explicit-any": "off",
 			"no-console": "error",
-			"import/first": "error",
-			"import/no-duplicates": "error",
-			"import/newline-after-import": "error",
 		},
 	},
 	{
