@@ -160,3 +160,35 @@ No new Python dependencies needed (`psycopg2` already in `requirements.txt`).
 3. Click the notification column cell — popover opens with the reminder; edit it, delete it, add another manually.
 4. Manually update a notification's `scheduledAt` in the DB to a past time, then run `python remind.py` — should send Telegram message + email and set `sentAt`.
 5. Check the drawer view (click a listing row) — notifications section visible and functional.
+
+---
+
+## Design decision: JSONB array, not a separate table (2026-06-12)
+
+Notifications are stored as a JSONB array on `listing_user_meta` (same pattern as
+`comments`) rather than as a normalized `notifications` table. Decided deliberately:
+
+**Why JSONB here:**
+- Single-user scale: a handful of reminders across a few hundred listings — the
+  dispatcher's `jsonb_array_elements` scan is negligible, and an indexed due-query
+  buys nothing yet.
+- Fits the app's schema machinery: web-owned schema is managed by idempotent DDL in
+  `scripts/init-meta.mjs` (no migration runner); adding a column suits that far
+  better than owning a table's lifecycle.
+- One hydrated meta row per listing keeps queries, cache patching, and the
+  dispatcher simple — no joins, no extra round trips.
+
+**Known limitation (accepted):** both the web app and `remind.py` rewrite the whole
+array (read-modify-write). If a reminder is edited in the browser in the same
+instant the dispatcher stamps `sentAt` on another reminder of the same listing, one
+write can clobber the other. Window is seconds wide every 5 minutes, single user —
+theoretical for now.
+
+**Promote to a real `notifications` table when any of these happens:**
+- a second user starts writing reminders concurrently;
+- dispatch moves off the local Task Scheduler to cloud cron (Vercel) where the
+  indexed `WHERE sent_at IS NULL AND scheduled_at <= now()` query matters;
+- a cross-listing view is needed ("all upcoming reminders") — that query wants rows.
+
+The migration is cheap whenever it happens (the JSON is already row-shaped).
+`comments` stays JSONB regardless — it's pure display data, never queried server-side.
