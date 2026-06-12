@@ -39,10 +39,10 @@ if ($LASTEXITCODE -ne 0) { throw "DB reset failed (exit $LASTEXITCODE)" }
 Write-Host "DB reset complete." -ForegroundColor Green
 
 Write-Host "`n=== Step 2: Reinstall scheduler task ===" -ForegroundColor Cyan
-$rescheduleArgs = @("-Mode", $Mode)
-if ($Stop)           { $rescheduleArgs += "-Stop" }
-if ($NoImmediateRun) { $rescheduleArgs += "-NoImmediateRun" }
-if ($Cron)           { $rescheduleArgs += @("-Cron", $Cron) }
-if ($Every)          { $rescheduleArgs += @("-Every", $Every) }
+$rescheduleArgs = @{ Mode = $Mode }
+if ($Stop)           { $rescheduleArgs.Stop = $true }
+if ($NoImmediateRun) { $rescheduleArgs.NoImmediateRun = $true }
+if ($Cron)           { $rescheduleArgs.Cron = $Cron }
+if ($Every)          { $rescheduleArgs.Every = $Every }
 
 & "$ProjectDir\reschedule.ps1" @rescheduleArgs
