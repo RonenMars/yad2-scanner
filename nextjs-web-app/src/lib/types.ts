@@ -20,11 +20,19 @@ export interface ListingComment {
   createdAt: string;
 }
 
+export interface Notification {
+  id: string;
+  message: string;
+  scheduledAt: string;
+  sentAt?: string;
+}
+
 /** Just the user-editable tracking fields, hydrated onto every `Listing`. */
 export interface ListingMeta {
   status: ListingStatus;
   /** Append-only thread of comments, oldest → newest. */
   comments: ListingComment[];
+  notifications: Notification[];
   /** ISO-ish datetime string (date+time) for time-sensitive statuses. */
   followUpAt: string | null;
   /** When the meta was last saved; null if never edited. */

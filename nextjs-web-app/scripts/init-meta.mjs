@@ -52,4 +52,9 @@ await sql`
     AND comments = '[]'::jsonb
 `;
 
+await sql`
+  ALTER TABLE listing_user_meta
+    ADD COLUMN IF NOT EXISTS notifications JSONB NOT NULL DEFAULT '[]'::jsonb
+`;
+
 console.log("✅ listing_user_meta is ready.");

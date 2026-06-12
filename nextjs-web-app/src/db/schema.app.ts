@@ -8,6 +8,13 @@ import { sql } from "drizzle-orm";
  */
 type CommentRow = { id: string; body: string; createdAt: string };
 
+type NotificationRow = {
+  id: string;
+  message: string;
+  scheduledAt: string;
+  sentAt?: string;
+};
+
 /**
  * Web-owned per-listing tracking metadata.
  *
@@ -27,6 +34,10 @@ export const listingUserMeta = pgTable("listing_user_meta", {
   /** Append-only thread of timestamped comments (newest appended last). */
   comments: jsonb()
     .$type<CommentRow[]>()
+    .notNull()
+    .default(sql`'[]'::jsonb`),
+  notifications: jsonb()
+    .$type<NotificationRow[]>()
     .notNull()
     .default(sql`'[]'::jsonb`),
   followUpAt: timestamp("follow_up_at", { mode: "string" }),

@@ -25,6 +25,7 @@ import type {
   ListingUserMetaRecord,
   ListingsPage,
   ListingsQuery,
+  Notification,
   PriceSnapshot,
   SortField,
 } from "@/lib/types";
@@ -91,6 +92,10 @@ function hydrateComments(m: ListingUserMetaRecord | null): ListingComment[] {
   return [];
 }
 
+function hydrateNotifications(m: ListingUserMetaRecord | null): Notification[] {
+  return (m?.notifications as Notification[] | undefined) ?? [];
+}
+
 function toListing(row: JoinedRow): Listing {
   const { listings: l, listing_user_meta: m } = row;
   const features = parseFeatures(l.features);
@@ -104,6 +109,7 @@ function toListing(row: JoinedRow): Listing {
     // Web-owned tracking meta (absent row → defaults).
     status: toListingStatus(m?.status),
     comments: hydrateComments(m),
+    notifications: hydrateNotifications(m),
     followUpAt: m?.followUpAt ?? null,
     metaUpdatedAt: m?.updatedAt ?? null,
   };

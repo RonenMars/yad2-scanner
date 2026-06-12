@@ -6,7 +6,10 @@ import { revalidatePath } from "next/cache";
 
 import {
   addListingComment,
+  addListingNotification,
   removeListingComment,
+  removeListingNotification,
+  updateListingNotification,
   upsertListingMeta,
 } from "@/db/queries/listing-meta";
 import { DATE_SENSITIVE, toListingStatus } from "@/lib/listing-status";
@@ -72,6 +75,86 @@ export async function removeComment(
   if (!commentId) throw new Error("commentId is required");
 
   const meta = await removeListingComment(id, commentId);
+  revalidatePath("/listings");
+  return meta;
+}
+
+export interface AddNotificationInput {
+  message: string;
+  scheduledAt: string;
+  includeLink: boolean;
+  listingUrl: string | null;
+}
+
+export interface NotificationPatch {
+  message?: string;
+  scheduledAt?: string;
+}
+
+function assertScheduledAt(value: string): void {
+  if (!value || Number.isNaN(new Date(value).getTime())) {
+    throw new Error("scheduledAt must be a valid timestamp");
+  }
+}
+
+export async function addNotification(
+  listingId: string,
+  input: AddNotificationInput,
+): Promise<ListingMeta> {
+  const id = listingId?.trim();
+  const message = input.message?.trim();
+  if (!id) throw new Error("listingId is required");
+  if (!message) throw new Error("message is required");
+  assertScheduledAt(input.scheduledAt);
+
+  const finalMessage =
+    input.includeLink && input.listingUrl
+      ? `${message}\n${input.listingUrl}`
+      : message;
+
+  const meta = await addListingNotification(id, {
+    id: randomUUID(),
+    message: finalMessage,
+    scheduledAt: input.scheduledAt,
+  });
+  revalidatePath("/listings");
+  return meta;
+}
+
+export async function updateNotification(
+  listingId: string,
+  notificationId: string,
+  patch: NotificationPatch,
+): Promise<ListingMeta> {
+  const id = listingId?.trim();
+  if (!id) throw new Error("listingId is required");
+  if (!notificationId) throw new Error("notificationId is required");
+
+  const clean: NotificationPatch = {};
+  if (patch.message !== undefined) {
+    const message = patch.message.trim();
+    if (!message) throw new Error("message is required");
+    clean.message = message;
+  }
+  if (patch.scheduledAt !== undefined) {
+    assertScheduledAt(patch.scheduledAt);
+    clean.scheduledAt = patch.scheduledAt;
+  }
+
+  const meta = await updateListingNotification(id, notificationId, clean);
+  revalidatePath("/listings");
+  return meta;
+}
+
+export async function removeNotification(
+  listingId: string,
+  notificationId: string,
+): Promise<ListingMeta> {
+  const id = listingId?.trim();
+  if (!id) throw new Error("listingId is required");
+  if (!notificationId) throw new Error("notificationId is required");
+
+  const meta = await removeListingNotification(id, notificationId);
   revalidatePath("/listings");
   return meta;
 }

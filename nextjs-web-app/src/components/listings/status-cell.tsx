@@ -2,11 +2,13 @@
 
 import { useState } from "react";
 
+import { ReminderProposalDialog } from "@/components/listings/reminder-proposal-dialog";
 import { useMetaSaver } from "@/components/listings/use-meta-saver";
 import { toDateTimeLocal } from "@/lib/format";
 import { HE } from "@/locales/he";
 import {
 	DATE_SENSITIVE,
+	REMINDER_PROPOSAL_STATUSES,
 	STATUS_OPTIONS,
 	statusOption,
 	type ListingStatus,
@@ -21,7 +23,8 @@ import type { Listing } from "@/lib/types";
  * dropdown from opening the drawer.
  */
 export const StatusCell = ({ listing }: { listing: Listing }) => {
-	const { save, pending } = useMetaSaver();
+	const { save, addNotification, pending } = useMetaSaver();
+	const [showProposal, setShowProposal] = useState(false);
 
 	// Local status draft, re-seeded when the row is recycled onto a different
 	// listing. Comment/follow-up state lives inside MetaPopover.
@@ -30,6 +33,7 @@ export const StatusCell = ({ listing }: { listing: Listing }) => {
 	if (listing.listingId !== lastId) {
 		setLastId(listing.listingId);
 		setStatus(listing.status);
+		setShowProposal(false);
 	}
 
 	const listingId = listing.listingId;
@@ -37,15 +41,18 @@ export const StatusCell = ({ listing }: { listing: Listing }) => {
 
 	const opt = statusOption(status);
 
-	const onStatusChange = (value: ListingStatus) => {
+	const onStatusChange = async (value: ListingStatus) => {
 		setStatus(value);
-		save({
+		const result = await save({
 			listingId,
 			status: value,
 			followUpAt: DATE_SENSITIVE.has(value)
 				? toDateTimeLocal(listing.followUpAt) || null
 				: null,
 		});
+		if (result && REMINDER_PROPOSAL_STATUSES.has(value)) {
+			setShowProposal(true);
+		}
 	};
 
 	// Stop the row's <Link> from navigating when interacting with the controls.
@@ -75,6 +82,18 @@ export const StatusCell = ({ listing }: { listing: Listing }) => {
 					</option>
 				))}
 			</select>
+
+			{showProposal ? <ReminderProposalDialog
+					listing={listing}
+					onSkip={() => setShowProposal(false)}
+					onSubmit={async (data) => {
+						await addNotification(listingId, {
+							...data,
+							listingUrl: listing.listingUrl,
+						});
+						setShowProposal(false);
+					}}
+				/> : null}
 		</div>
 	);
 }

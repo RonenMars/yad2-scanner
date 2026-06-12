@@ -5,8 +5,13 @@ import { useState, useTransition } from "react";
 
 import {
   addComment,
+  addNotification,
   removeComment,
+  removeNotification,
   saveListingMeta,
+  updateNotification,
+  type AddNotificationInput,
+  type NotificationPatch,
   type SaveListingMetaInput,
 } from "@/app/actions/listing-meta";
 import { HE } from "@/locales/he";
@@ -81,5 +86,14 @@ export function useMetaSaver() {
       run(listingId, () => addComment(listingId, body)),
     removeComment: (listingId: string, commentId: string) =>
       run(listingId, () => removeComment(listingId, commentId)),
+    addNotification: (listingId: string, input: AddNotificationInput) =>
+      run(listingId, () => addNotification(listingId, input)),
+    updateNotification: (
+      listingId: string,
+      notificationId: string,
+      patch: NotificationPatch,
+    ) => run(listingId, () => updateNotification(listingId, notificationId, patch)),
+    removeNotification: (listingId: string, notificationId: string) =>
+      run(listingId, () => removeNotification(listingId, notificationId)),
   };
 }

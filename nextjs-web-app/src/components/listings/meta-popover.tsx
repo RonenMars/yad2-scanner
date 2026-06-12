@@ -70,6 +70,7 @@ export const MetaPopover = ({
               className="fixed inset-0 z-50 flex flex-col bg-surface"
               dir="rtl"
               onClick={(e) => e.stopPropagation()}
+              onKeyDown={(e) => e.stopPropagation()}
               onMouseDown={(e) => e.stopPropagation()}
               role="dialog"
             >
@@ -109,6 +110,7 @@ export const MetaPopover = ({
                 className="fixed z-50 w-72 rounded-lg border border-border bg-surface p-3 shadow-xl"
                 dir="rtl"
                 onClick={(e) => e.stopPropagation()}
+                onKeyDown={(e) => e.stopPropagation()}
                 onMouseDown={(e) => e.stopPropagation()}
                 role="dialog"
                 style={{ top: coords.top, left: coords.left }}
