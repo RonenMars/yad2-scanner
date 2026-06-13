@@ -32,7 +32,7 @@ from zoneinfo import ZoneInfo
 
 from dotenv import load_dotenv
 
-from scraper import run_scrape, DEFAULT_SEARCH_URL
+from scraper import run_scrape, DEFAULT_SEARCH_URL, build_search_url, SCAN_SETTINGS_DEFAULTS
 import filters
 
 TZ = ZoneInfo("Asia/Jerusalem")
@@ -83,9 +83,20 @@ def now_il() -> datetime:
     return datetime.now(TZ)
 
 
-def is_quiet(now: datetime | None = None) -> bool:
+def _hhmm_to_minutes(hhmm: str) -> int:
+    h, m = hhmm.split(":")
+    return int(h) * 60 + int(m)
+
+
+def is_quiet(now: datetime | None = None,
+             quiet_start: str = "23:30", quiet_end: str = "08:30") -> bool:
     now = now or now_il()
-    return (now.hour == 23 and now.minute >= 30) or now.hour < 8 or (now.hour == 8 and now.minute < 30)
+    total = now.hour * 60 + now.minute
+    start = _hhmm_to_minutes(quiet_start)
+    end = _hhmm_to_minutes(quiet_end)
+    if start > end:  # spans midnight
+        return total >= start or total < end
+    return start <= total < end
 
 
 def is_summary_time(now: datetime | None = None) -> bool:
@@ -136,8 +147,22 @@ def resolve_mode(args: argparse.Namespace) -> str:
     return "normal"
 
 
-def search_url() -> str:
-    return os.environ.get("YAD2_SEARCH_URL", DEFAULT_SEARCH_URL)
+def _load_settings() -> dict:
+    """Load scan_settings from DB; falls back to SCAN_SETTINGS_DEFAULTS on any error."""
+    import db as dbm
+    try:
+        store = dbm.Store()
+        settings = store.get_scan_settings()
+        store.close()
+        return {**SCAN_SETTINGS_DEFAULTS, **settings}
+    except Exception as e:  # noqa: BLE001
+        log.warning("could not load scan_settings from DB: %s", e)
+        return dict(SCAN_SETTINGS_DEFAULTS)
+
+
+def _settings_url(settings: dict) -> str:
+    """Return YAD2_SEARCH_URL env override if set, else build from settings."""
+    return os.environ.get("YAD2_SEARCH_URL") or build_search_url(settings)
 
 
 # --------------------------------------------------------------------------- #
@@ -146,9 +171,12 @@ def search_url() -> str:
 def run_dry_run() -> int:
     DETAIL_SAMPLE = 12  # cap stage-2 fetches so the dry-run stays light
     log.info("=== DRY RUN (no DB writes, no notifications) ===")
-    log.info("search url: %s", search_url())
+    settings = _load_settings()
+    url = _settings_url(settings)
+    required = tuple(settings.get("required_features") or [])
+    log.info("search url: %s", url)
     # known_ids empty -> treat every listing as new so we exercise stage 2.
-    result = run_scrape(known_ids=set(), search_url=search_url(),
+    result = run_scrape(known_ids=set(), search_url=url,
                         detail_limit=DETAIL_SAMPLE)
 
     print("\n" + "=" * 78)
@@ -176,21 +204,21 @@ def run_dry_run() -> int:
     detailed = [x for x in result.listings if x.get("_detail_scraped")]
     print(f"\n--- STAGE 2: detail features ({len(detailed)} scraped) ---")
     for x in detailed:
-        miss = filters.missing_features(x["features"])
+        miss = filters.missing_features(x["features"], required=required)
         verdict = "✅ MATCH" if not miss else f"❌ missing: {', '.join(miss)}"
         print(f"  [{x['listing_id']}] {verdict}")
         print(f"      features: {', '.join(x['features']) or '(none)'}")
 
-    passed = filters.filter_listings(detailed)
-    req = ", ".join(filters.REQUIRED_FEATURES) or "(none — URL pre-filtered)"
+    passed = filters.filter_listings(detailed, required=required)
+    req = ", ".join(required) or "(none — URL pre-filtered)"
     print("\n" + "-" * 78)
     print(f"FILTER RESULT : {len(passed)} / {len(detailed)} detailed listings "
           f"match {req}")
-    if not passed and filters.REQUIRED_FEATURES:
+    if not passed and required:
         print("NOTE: 0 matches is EXPECTED here — Yad2 has no structured "
               "'אמבטיה' (bathtub) field, so a listing only matches when the "
-              "owner's description mentions a bath. Edit REQUIRED_FEATURES in "
-              "filters.py to relax this.")
+              "owner's description mentions a bath. Edit required_features in "
+              "scan_settings (DB) to relax this.")
     print("=" * 78)
     return 0
 
@@ -271,9 +299,12 @@ def run_human() -> int:
     max_per_page = _env_int("YAD2_MAX_PER_PAGE")
     log.info("=== HUMAN WALK (no DB writes, no notifications) "
              "max_pages=%s max_per_page=%s ===", max_pages, max_per_page)
-    log.info("search url: %s", search_url())
+    settings = _load_settings()
+    url = _settings_url(settings)
+    required = tuple(settings.get("required_features") or [])
+    log.info("search url: %s", url)
 
-    result = run_scrape_human(known_ids=set(), search_url=search_url(),
+    result = run_scrape_human(known_ids=set(), search_url=url,
                               max_pages=max_pages, max_per_page=max_per_page)
 
     print("\n" + "=" * 78)
@@ -291,13 +322,13 @@ def run_human() -> int:
     detailed = [x for x in result.listings if x.get("_detail_scraped")]
     print(f"\n--- scanned listings ({len(detailed)}) ---")
     for x in detailed:
-        miss = filters.missing_features(x["features"])
+        miss = filters.missing_features(x["features"], required=required)
         verdict = "✅ MATCH" if not miss else f"❌ missing: {', '.join(miss)}"
         print(f"  [{x['listing_id']}] ₪{x.get('price')} | {verdict}")
         print(f"      features: {', '.join(x['features']) or '(none)'}")
 
-    passed = filters.filter_listings(detailed)
-    req = ", ".join(filters.REQUIRED_FEATURES) or "(none — URL pre-filtered)"
+    passed = filters.filter_listings(detailed, required=required)
+    req = ", ".join(required) or "(none — URL pre-filtered)"
     print("\n" + "-" * 78)
     print(f"FILTER RESULT : {len(passed)} / {len(detailed)} match {req}")
     print("=" * 78)
@@ -316,14 +347,20 @@ def run_full(mode: str) -> int:
 
     now = now_il()
     today = now.date()
-    quiet = is_quiet(now)
+
+    store = dbm.get_store()  # Neon + Sheets (both written), JSON fallback
+    settings = {**SCAN_SETTINGS_DEFAULTS, **store.get_scan_settings()}
+    url = _settings_url(settings)
+    required = tuple(settings.get("required_features") or [])
+
+    quiet = is_quiet(now,
+                     quiet_start=settings["quiet_start"],
+                     quiet_end=settings["quiet_end"])
     if mode in ("now", "morning"):
         quiet = False  # these modes ignore quiet hours
 
     log.info("=== RUN mode=%s quiet=%s time=%s ===",
              mode, quiet, now.strftime("%Y-%m-%d %H:%M %Z"))
-
-    store = dbm.get_store()  # Neon + Sheets (both written), JSON fallback
 
     # --summary: send today's summary only; no scraping, no listing alerts.
     if mode == "summary":
@@ -337,7 +374,7 @@ def run_full(mode: str) -> int:
     detail_limit = _env_int("YAD2_DETAIL_LIMIT")
     if detail_limit is not None:
         log.info("YAD2_DETAIL_LIMIT=%s — capping stage-2 detail fetches", detail_limit)
-    result = run_scrape(known_ids=known, search_url=search_url(),
+    result = run_scrape(known_ids=known, search_url=url,
                         detail_limit=detail_limit)
 
     if result.status == "blocked":
@@ -354,7 +391,7 @@ def run_full(mode: str) -> int:
         return 1
 
     # ---- filter + persist ----
-    matched = filters.filter_listings(result.listings)
+    matched = filters.filter_listings(result.listings, required=required)
     # Derive the elevator column (flagged for floors above the 2nd).
     for x in result.listings:
         x["elevator"] = filters.elevator_status(x.get("floor"), x.get("features"))

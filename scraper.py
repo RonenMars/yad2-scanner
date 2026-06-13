@@ -57,18 +57,50 @@ log = logging.getLogger("yad2.scraper")
 PROJECT_DIR = os.path.dirname(os.path.abspath(__file__))
 
 # Server-side filtering via the search URL (param names verified live):
-#   area=8           geographic scope (Modiin & surroundings)
-#   price=5000-9000  ₪5,000–₪9,000
-#   rooms=4-5        4 to 5 rooms
-#   balcony=1        מרפסת
+#   area=N           geographic scope (8 = Modiin & surroundings)
+#   price=min-max    ₪ range (from scan_settings in DB)
+#   rooms=min-max    room count range (from scan_settings in DB)
+#   balcony=1        מרפסת  (note: 'storage'/'storeroom' are NOT recognised)
 #   shelter=1        ממ"ד
-#   warehouse=1      מחסן   (note: 'storage'/'storeroom' are NOT recognised)
+#   warehouse=1      מחסן
+# Build with build_search_url(settings); see SCAN_SETTINGS_DEFAULTS for the
+# hardcoded baseline used when the DB is unreachable.
 # Because the search already guarantees these, filters.py does no extra
 # amenity filtering (REQUIRED_FEATURES is empty) — see its header.
-DEFAULT_SEARCH_URL = (
-    "https://www.yad2.co.il/realestate/rent/center-and-sharon"
-    "?area=8&price=5000-9000&rooms=4-5&balcony=1&shelter=1&warehouse=1"
-)
+SEARCH_URL_BASE = "https://www.yad2.co.il/realestate/rent/center-and-sharon"
+
+SCAN_SETTINGS_DEFAULTS = {
+    "price_min": 6000,
+    "price_max": 9000,
+    "rooms_min": 4.0,
+    "rooms_max": 5.0,
+    "area": 8,
+    "require_balcony": True,
+    "require_shelter": True,
+    "require_warehouse": True,
+    "required_features": [],
+    "quiet_start": "23:30",
+    "quiet_end": "08:30",
+    "scan_interval_minutes": 180,
+}
+
+
+def build_search_url(settings: dict) -> str:
+    """Construct the Yad2 search URL from a settings dict (falls back to SCAN_SETTINGS_DEFAULTS)."""
+    s = {**SCAN_SETTINGS_DEFAULTS, **settings}
+    params = (f"?area={s['area']}"
+              f"&price={s['price_min']}-{s['price_max']}"
+              f"&rooms={s['rooms_min']:g}-{s['rooms_max']:g}")
+    if s.get("require_balcony"):
+        params += "&balcony=1"
+    if s.get("require_shelter"):
+        params += "&shelter=1"
+    if s.get("require_warehouse"):
+        params += "&warehouse=1"
+    return SEARCH_URL_BASE + params
+
+
+DEFAULT_SEARCH_URL = build_search_url(SCAN_SETTINGS_DEFAULTS)
 BASE = "https://www.yad2.co.il"
 
 # Stealth #1 (refined): set a CLEAN, CURRENT User-Agent. We must override,
