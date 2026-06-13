@@ -55,6 +55,12 @@ export default function RootLayout({
 							>
 								{HE.nav.dashboard}
 							</Link>
+							<Link
+								className="text-sm text-muted hover:text-foreground transition-colors mr-auto"
+								href="/admin/settings"
+							>
+								{HE.nav.settings}
+							</Link>
 						</nav>
 					</header>
 					<main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6">
