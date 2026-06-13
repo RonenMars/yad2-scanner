@@ -80,6 +80,20 @@ CREATE TABLE IF NOT EXISTS notification_settings (
   schedule_preset TEXT NOT NULL DEFAULT 'default',
   updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
+CREATE TABLE IF NOT EXISTS scan_settings (
+  id INT PRIMARY KEY DEFAULT 1,
+  price_min INT NOT NULL DEFAULT 6000,
+  price_max INT NOT NULL DEFAULT 9000,
+  rooms_min FLOAT NOT NULL DEFAULT 4,
+  rooms_max FLOAT NOT NULL DEFAULT 5,
+  area INT NOT NULL DEFAULT 8,
+  require_balcony BOOLEAN NOT NULL DEFAULT TRUE,
+  require_shelter BOOLEAN NOT NULL DEFAULT TRUE,
+  require_warehouse BOOLEAN NOT NULL DEFAULT TRUE,
+  required_features JSONB NOT NULL DEFAULT '[]',
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+INSERT INTO scan_settings (id) VALUES (1) ON CONFLICT DO NOTHING;
 """
 
 LISTING_COLS = ["listing_id", "address", "neighborhood", "city", "price",
@@ -134,7 +148,8 @@ class Store:
                 self.backup = None
         if not self.backup:
             self.backup = {"listings": {}, "seen": {}, "daily_summaries": {},
-                           "state": {}, "notification_settings": {}}
+                           "state": {}, "notification_settings": {},
+                           "scan_settings": {}}
 
     def _save_backup(self):
         BACKUP_PATH.write_text(
@@ -549,6 +564,49 @@ class Store:
                 "FROM notification_settings ORDER BY chat_id")
             return [dict(r) for r in cur.fetchall()]
 
+    # ------------------------------------------------------------------ #
+    # scan_settings (single-row search config)
+    # ------------------------------------------------------------------ #
+    def get_scan_settings(self) -> dict:
+        """Return the scan_settings row as a dict, or {} if none exists."""
+        if self.fallback:
+            return dict(self.backup.get("scan_settings") or {})
+        with self.conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute("SELECT * FROM scan_settings WHERE id = 1")
+            row = cur.fetchone()
+            if row is None:
+                return {}
+            d = dict(row)
+            if isinstance(d.get("required_features"), str):
+                d["required_features"] = json.loads(d["required_features"])
+            return d
+
+    def save_scan_settings(self, settings: dict):
+        """Upsert the single scan_settings row."""
+        if self.fallback:
+            self.backup["scan_settings"] = settings
+            self._save_backup()
+            return
+        with self.conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO scan_settings "
+                "(id, price_min, price_max, rooms_min, rooms_max, area, "
+                "require_balcony, require_shelter, require_warehouse, "
+                "required_features, updated_at) "
+                "VALUES (1, %(price_min)s, %(price_max)s, %(rooms_min)s, %(rooms_max)s, "
+                "%(area)s, %(require_balcony)s, %(require_shelter)s, %(require_warehouse)s, "
+                "%(required_features)s, NOW()) "
+                "ON CONFLICT (id) DO UPDATE SET "
+                "price_min=EXCLUDED.price_min, price_max=EXCLUDED.price_max, "
+                "rooms_min=EXCLUDED.rooms_min, rooms_max=EXCLUDED.rooms_max, "
+                "area=EXCLUDED.area, require_balcony=EXCLUDED.require_balcony, "
+                "require_shelter=EXCLUDED.require_shelter, "
+                "require_warehouse=EXCLUDED.require_warehouse, "
+                "required_features=EXCLUDED.required_features, updated_at=NOW()",
+                {**settings,
+                 "required_features": json.dumps(
+                     settings.get("required_features") or [], ensure_ascii=False)})
+
     def close(self):
         if self.conn:
             try:
@@ -658,6 +716,13 @@ class MultiStore:
 
     def list_notification_settings(self):
         return self.base.list_notification_settings()
+
+    # scan_settings — base only (not mirrored to Sheets)
+    def get_scan_settings(self):
+        return self.base.get_scan_settings()
+
+    def save_scan_settings(self, settings):
+        self.base.save_scan_settings(settings)
 
     def close(self):
         for w in self.writers:
