@@ -25,3 +25,6 @@ google-api-python-client==2.151.0
 # --- REST API + Bot webhook server ---
 fastapi==0.115.5
 uvicorn[standard]==0.32.0
+
+# --- Testing ---
+pytest==8.3.4

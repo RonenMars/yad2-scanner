@@ -25,3 +25,6 @@ jobs:
 
       - name: Byte-compile sources
         run: python -m compileall -q .
+
+      - name: Run unit tests
+        run: pytest tests/ -m "not integration" -q
