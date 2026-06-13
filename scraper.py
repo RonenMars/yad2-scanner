@@ -79,6 +79,9 @@ SCAN_SETTINGS_DEFAULTS = {
     "require_shelter": True,
     "require_warehouse": True,
     "required_features": [],
+    "quiet_start": "23:30",
+    "quiet_end": "08:30",
+    "scan_interval_minutes": 180,
 }
 
 

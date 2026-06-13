@@ -91,6 +91,9 @@ CREATE TABLE IF NOT EXISTS scan_settings (
   require_shelter BOOLEAN NOT NULL DEFAULT TRUE,
   require_warehouse BOOLEAN NOT NULL DEFAULT TRUE,
   required_features JSONB NOT NULL DEFAULT '[]',
+  quiet_start TEXT NOT NULL DEFAULT '23:30',
+  quiet_end TEXT NOT NULL DEFAULT '08:30',
+  scan_interval_minutes INT NOT NULL DEFAULT 180,
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 INSERT INTO scan_settings (id) VALUES (1) ON CONFLICT DO NOTHING;
@@ -592,17 +595,22 @@ class Store:
                 "INSERT INTO scan_settings "
                 "(id, price_min, price_max, rooms_min, rooms_max, area, "
                 "require_balcony, require_shelter, require_warehouse, "
-                "required_features, updated_at) "
+                "required_features, quiet_start, quiet_end, "
+                "scan_interval_minutes, updated_at) "
                 "VALUES (1, %(price_min)s, %(price_max)s, %(rooms_min)s, %(rooms_max)s, "
                 "%(area)s, %(require_balcony)s, %(require_shelter)s, %(require_warehouse)s, "
-                "%(required_features)s, NOW()) "
+                "%(required_features)s, %(quiet_start)s, %(quiet_end)s, "
+                "%(scan_interval_minutes)s, NOW()) "
                 "ON CONFLICT (id) DO UPDATE SET "
                 "price_min=EXCLUDED.price_min, price_max=EXCLUDED.price_max, "
                 "rooms_min=EXCLUDED.rooms_min, rooms_max=EXCLUDED.rooms_max, "
                 "area=EXCLUDED.area, require_balcony=EXCLUDED.require_balcony, "
                 "require_shelter=EXCLUDED.require_shelter, "
                 "require_warehouse=EXCLUDED.require_warehouse, "
-                "required_features=EXCLUDED.required_features, updated_at=NOW()",
+                "required_features=EXCLUDED.required_features, "
+                "quiet_start=EXCLUDED.quiet_start, quiet_end=EXCLUDED.quiet_end, "
+                "scan_interval_minutes=EXCLUDED.scan_interval_minutes, "
+                "updated_at=NOW()",
                 {**settings,
                  "required_features": json.dumps(
                      settings.get("required_features") or [], ensure_ascii=False)})

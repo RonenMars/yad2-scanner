@@ -83,9 +83,20 @@ def now_il() -> datetime:
     return datetime.now(TZ)
 
 
-def is_quiet(now: datetime | None = None) -> bool:
+def _hhmm_to_minutes(hhmm: str) -> int:
+    h, m = hhmm.split(":")
+    return int(h) * 60 + int(m)
+
+
+def is_quiet(now: datetime | None = None,
+             quiet_start: str = "23:30", quiet_end: str = "08:30") -> bool:
     now = now or now_il()
-    return (now.hour == 23 and now.minute >= 30) or now.hour < 8 or (now.hour == 8 and now.minute < 30)
+    total = now.hour * 60 + now.minute
+    start = _hhmm_to_minutes(quiet_start)
+    end = _hhmm_to_minutes(quiet_end)
+    if start > end:  # spans midnight
+        return total >= start or total < end
+    return start <= total < end
 
 
 def is_summary_time(now: datetime | None = None) -> bool:
@@ -336,17 +347,20 @@ def run_full(mode: str) -> int:
 
     now = now_il()
     today = now.date()
-    quiet = is_quiet(now)
-    if mode in ("now", "morning"):
-        quiet = False  # these modes ignore quiet hours
-
-    log.info("=== RUN mode=%s quiet=%s time=%s ===",
-             mode, quiet, now.strftime("%Y-%m-%d %H:%M %Z"))
 
     store = dbm.get_store()  # Neon + Sheets (both written), JSON fallback
     settings = {**SCAN_SETTINGS_DEFAULTS, **store.get_scan_settings()}
     url = _settings_url(settings)
     required = tuple(settings.get("required_features") or [])
+
+    quiet = is_quiet(now,
+                     quiet_start=settings["quiet_start"],
+                     quiet_end=settings["quiet_end"])
+    if mode in ("now", "morning"):
+        quiet = False  # these modes ignore quiet hours
+
+    log.info("=== RUN mode=%s quiet=%s time=%s ===",
+             mode, quiet, now.strftime("%Y-%m-%d %H:%M %Z"))
 
     # --summary: send today's summary only; no scraping, no listing alerts.
     if mode == "summary":
