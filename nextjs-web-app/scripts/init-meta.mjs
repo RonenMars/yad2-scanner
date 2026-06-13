@@ -57,4 +57,31 @@ await sql`
     ADD COLUMN IF NOT EXISTS notifications JSONB NOT NULL DEFAULT '[]'::jsonb
 `;
 
+await sql`
+  CREATE TABLE IF NOT EXISTS scan_settings (
+    id                    INT PRIMARY KEY DEFAULT 1,
+    price_min             INT NOT NULL DEFAULT 6000,
+    price_max             INT NOT NULL DEFAULT 9000,
+    rooms_min             FLOAT NOT NULL DEFAULT 4,
+    rooms_max             FLOAT NOT NULL DEFAULT 5,
+    area                  INT NOT NULL DEFAULT 8,
+    require_balcony       BOOLEAN NOT NULL DEFAULT TRUE,
+    require_shelter       BOOLEAN NOT NULL DEFAULT TRUE,
+    require_warehouse     BOOLEAN NOT NULL DEFAULT TRUE,
+    required_features     JSONB NOT NULL DEFAULT '[]',
+    quiet_start           TEXT NOT NULL DEFAULT '23:30',
+    quiet_end             TEXT NOT NULL DEFAULT '08:30',
+    scan_interval_minutes INT NOT NULL DEFAULT 180,
+    updated_at            TIMESTAMPTZ DEFAULT NOW()
+  )
+`;
+
+await sql`INSERT INTO scan_settings (id) VALUES (1) ON CONFLICT DO NOTHING`;
+
+// Add columns that may be missing if the table was created by an older scraper version.
+await sql`ALTER TABLE scan_settings ADD COLUMN IF NOT EXISTS quiet_start TEXT NOT NULL DEFAULT '23:30'`;
+await sql`ALTER TABLE scan_settings ADD COLUMN IF NOT EXISTS quiet_end TEXT NOT NULL DEFAULT '08:30'`;
+await sql`ALTER TABLE scan_settings ADD COLUMN IF NOT EXISTS scan_interval_minutes INT NOT NULL DEFAULT 180`;
+
 console.log("✅ listing_user_meta is ready.");
+console.log("✅ scan_settings is ready.");
