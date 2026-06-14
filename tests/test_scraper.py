@@ -18,7 +18,7 @@ def test_override_price_min_changes_only_that_segment():
     url = _url({"price_min": 7000})
     assert "&price=7000-9000&" in url
     assert "&rooms=4-5&" in url  # other segments unchanged
-    assert "&area=8&" in url
+    assert "?area=8&" in url     # area is the first param, preceded by ?
 
 
 def test_require_balcony_false_omits_balcony_param():
