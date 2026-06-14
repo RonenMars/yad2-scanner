@@ -26,7 +26,8 @@ import logging
 import logging.handlers
 import os
 import sys
-from datetime import datetime
+import time
+from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -46,34 +47,111 @@ log = logging.getLogger("yad2")
 # Logging
 # --------------------------------------------------------------------------- #
 def setup_logging() -> None:
-    log.setLevel(logging.INFO)
     fmt = logging.Formatter(
         "%(asctime)s %(levelname)-7s %(name)s: %(message)s",
         datefmt="%Y-%m-%d %H:%M:%S",
     )
-    # Rotating file handler (5 MB, per spec).
-    fh = logging.handlers.RotatingFileHandler(
-        LOG_PATH, maxBytes=5 * 1024 * 1024, backupCount=3, encoding="utf-8")
+    # Daily-rotating file handler — keeps 6 days of history (144 h).
+    # Files are named scan.log.YYYY-MM-DD after rotation.
+    # File handler captures DEBUG and above so post-mortem analysis has full detail.
+    fh = logging.handlers.TimedRotatingFileHandler(
+        LOG_PATH, when="midnight", backupCount=6, encoding="utf-8")
+    fh.setLevel(logging.DEBUG)
     fh.setFormatter(fmt)
-    # Console handler (UTF-8 so Hebrew survives).
+    # Console handler — INFO+ only so the terminal stays readable.
     sh = logging.StreamHandler(sys.stdout)
+    sh.setLevel(logging.INFO)
     sh.setFormatter(fmt)
     try:
         sys.stdout.reconfigure(encoding="utf-8")
     except Exception:  # noqa: BLE001
         pass
     root = logging.getLogger("yad2")
+    root.setLevel(logging.DEBUG)  # let handlers decide their own threshold
     root.handlers.clear()
     root.addHandler(fh)
     root.addHandler(sh)
     root.propagate = False
-    # share handlers with the scraper logger
-    sc = logging.getLogger("yad2.scraper")
-    sc.handlers.clear()
-    sc.setLevel(logging.INFO)
-    sc.addHandler(fh)
-    sc.addHandler(sh)
-    sc.propagate = False
+    # Child loggers propagate to yad2 by default — no need to add handlers there.
+    # Ensure DEBUG is not blocked at the child level.
+    for child in ("yad2.scraper", "yad2.db", "yad2.notifier", "yad2.sheets",
+                  "yad2.summarizer", "yad2.remind", "yad2.gauth", "yad2.bot",
+                  "yad2.api"):
+        lg = logging.getLogger(child)
+        lg.setLevel(logging.DEBUG)
+        lg.handlers.clear()
+        lg.propagate = True
+
+
+# --------------------------------------------------------------------------- #
+# Log maintenance — prune files older than 144 h once per run
+# --------------------------------------------------------------------------- #
+def _trim_log_by_age(path: Path, cutoff: datetime) -> None:
+    """Remove lines from `path` whose leading timestamp is older than `cutoff`.
+    Lines that lack a parseable timestamp (stack-trace continuations, etc.) are
+    kept together with the preceding retained line."""
+    text = path.read_text(encoding="utf-8", errors="replace")
+    lines = text.splitlines(keepends=True)
+    if not lines:
+        return
+
+    # Find the index of the first line whose timestamp >= cutoff.
+    keep_from = None
+    for i, line in enumerate(lines):
+        ts_str = line[:19]
+        try:
+            ts = datetime.strptime(ts_str, "%Y-%m-%d %H:%M:%S").replace(tzinfo=TZ)
+            if ts >= cutoff:
+                keep_from = i
+                break
+        except ValueError:
+            continue
+
+    if keep_from is None:
+        # All timestamped lines are older than cutoff — truncate file.
+        path.write_text("", encoding="utf-8")
+        log.debug("trimmed %s: all %d lines were older than cutoff, file cleared",
+                  path.name, len(lines))
+        return
+    if keep_from == 0:
+        return  # nothing to prune
+
+    original_kb = path.stat().st_size // 1024
+    path.write_text("".join(lines[keep_from:]), encoding="utf-8")
+    log.debug("trimmed %s: dropped %d lines older than 144h (was %dKB, now %dKB)",
+              path.name, keep_from, original_kb, path.stat().st_size // 1024)
+
+
+def _prune_old_logs() -> None:
+    """Keep logs from the last 144 hours (6 days).
+
+    - TimedRotatingFileHandler backup files (scan.log.YYYY-MM-DD): deleted when
+      older than 144 h (the handler already limits to 6 rotations; this is a
+      belt-and-suspenders guard).
+    - Unbounded stderr-capture files (bot.error.log, remind.error.log) written
+      by Windows Task Scheduler: trimmed by parsing line timestamps.
+    """
+    cutoff = datetime.now(TZ) - timedelta(hours=144)
+
+    # Rotated scan.log backups.
+    for path in PROJECT_DIR.glob("scan.log.*"):
+        try:
+            mtime = datetime.fromtimestamp(path.stat().st_mtime, tz=TZ)
+            if mtime < cutoff:
+                path.unlink()
+                log.debug("pruned old log backup %s", path.name)
+        except Exception as e:  # noqa: BLE001
+            log.debug("could not prune %s: %s", path.name, e)
+
+    # Task Scheduler stderr captures — trim by line timestamps.
+    for log_name in ("bot.error.log", "remind.error.log"):
+        log_path = PROJECT_DIR / log_name
+        if not log_path.exists():
+            continue
+        try:
+            _trim_log_by_age(log_path, cutoff)
+        except Exception as e:  # noqa: BLE001
+            log.debug("could not trim %s: %s", log_name, e)
 
 
 # --------------------------------------------------------------------------- #
@@ -345,6 +423,7 @@ def run_full(mode: str) -> int:
     import notifier as notif
     import summarizer as summ
 
+    t_start = time.monotonic()
     now = now_il()
     today = now.date()
 
@@ -361,6 +440,14 @@ def run_full(mode: str) -> int:
 
     log.info("=== RUN mode=%s quiet=%s time=%s ===",
              mode, quiet, now.strftime("%Y-%m-%d %H:%M %Z"))
+    log.debug("settings: price=%s-%s rooms=%s-%s area=%s balcony=%s shelter=%s "
+              "warehouse=%s interval=%smin required=%s url=%s",
+              settings.get("price_min"), settings.get("price_max"),
+              settings.get("rooms_min"), settings.get("rooms_max"),
+              settings.get("area"), settings.get("require_balcony"),
+              settings.get("require_shelter"), settings.get("require_warehouse"),
+              settings.get("scan_interval_minutes"),
+              settings.get("required_features"), url)
 
     # --summary: send today's summary only; no scraping, no listing alerts.
     if mode == "summary":
@@ -371,11 +458,17 @@ def run_full(mode: str) -> int:
 
     # ---- scrape (all modes except summary) ----
     known = store.known_listing_ids()
+    log.debug("known listing IDs in DB: %d", len(known))
     detail_limit = _env_int("YAD2_DETAIL_LIMIT")
     if detail_limit is not None:
         log.info("YAD2_DETAIL_LIMIT=%s — capping stage-2 detail fetches", detail_limit)
+
+    t_scrape = time.monotonic()
     result = run_scrape(known_ids=known, search_url=url,
                         detail_limit=detail_limit)
+    log.debug("scrape phase done: %.1fs status=%s channel=%s pages=%s total=%s listings=%s",
+              time.monotonic() - t_scrape, result.status, result.channel,
+              result.pages_scraped, result.total_reported, len(result.listings))
 
     if result.status == "blocked":
         log.warning("run blocked by Yad2")
@@ -416,11 +509,17 @@ def run_full(mode: str) -> int:
 
     log.info("scraped=%s detailed=%s matched=%s",
              len(result.listings), result.details_scraped, len(matched))
+    log.debug("matched listing IDs: %s",
+              [x["listing_id"] for x in matched] if matched else "(none)")
+    log.debug("all scraped listing IDs: %s", [x["listing_id"] for x in result.listings])
+
     # Upsert ALL seen listings (last_seen / price_history); only matched ones
     # are eligible for notification (inserted with notified_at NULL).
+    t_db = time.monotonic()
     store.upsert_listings(result.listings,
                           matched_ids={m["listing_id"] for m in matched},
                           today=today)
+    log.debug("db upsert phase done: %.1fs", time.monotonic() - t_db)
 
     # Listings absent from this scrape for 2+ calendar days get removed_at stamped;
     # alerted below outside quiet hours. Skip if the scrape was incomplete (missed
@@ -428,6 +527,8 @@ def run_full(mode: str) -> int:
     scraped_ids = {x["listing_id"] for x in result.listings}
     total = result.total_reported or 0
     expected_pages = max(1, (total + 39) // 40) if total else None
+    log.debug("removal check: scraped_ids=%d expected_pages=%s actual_pages=%s",
+              len(scraped_ids), expected_pages, result.pages_scraped)
     if expected_pages and result.pages_scraped < expected_pages:
         log.warning("partial scrape (%s/%s pages) — skipping removal marking",
                     result.pages_scraped, expected_pages)
@@ -442,6 +543,7 @@ def run_full(mode: str) -> int:
     # ---- quiet hours: save only, suppress notifications ----
     if quiet:
         log.info("quiet hours — saved, suppressed")
+        log.debug("total run elapsed: %.1fs", time.monotonic() - t_start)
         store.record_run("ok-quiet", now, quiet)
         store.close()
         return 0
@@ -449,12 +551,18 @@ def run_full(mode: str) -> int:
     # ---- notify (morning forces a consolidated batch) ----
     # Read the post-quiet flag BEFORE record_run overwrites it.
     first_after_quiet = store.is_first_run_after_quiet(now)
-    notif.flush_unnotified(store, now,
-                           morning=(mode == "morning"),
-                           night_summary=first_after_quiet)
-    notif.flush_removed(store, now)
-    notif.flush_reopened(store, now)
-    notif.flush_price_changes(store, now)
+    log.debug("notify phase: first_after_quiet=%s morning=%s",
+              first_after_quiet, mode == "morning")
+
+    t_notify = time.monotonic()
+    n_new = notif.flush_unnotified(store, now,
+                                   morning=(mode == "morning"),
+                                   night_summary=first_after_quiet)
+    n_removed = notif.flush_removed(store, now)
+    n_reopened = notif.flush_reopened(store, now)
+    n_price = notif.flush_price_changes(store, now)
+    log.debug("notify phase done: %.1fs (new=%d removed=%d reopened=%d price=%d)",
+              time.monotonic() - t_notify, n_new, n_removed, n_reopened, n_price)
 
     # ---- daily summary at/after 21:00, once per day (not in morning mode) ----
     if mode != "morning" and is_summary_time(now):
@@ -462,15 +570,18 @@ def run_full(mode: str) -> int:
 
     store.record_run("ok", now, quiet)
     store.close()
+    log.debug("total run elapsed: %.1fs", time.monotonic() - t_start)
     return 0
 
 
 # --------------------------------------------------------------------------- #
 def main(argv=None) -> int:
     setup_logging()
+    _prune_old_logs()
     args = parse_args(argv)
     mode = resolve_mode(args)
     load_dotenv(PROJECT_DIR / ".env")
+    log.debug("starting: mode=%s pid=%d", mode, os.getpid())
 
     # Optional: start the bot polling thread so recipients can interact with
     # the menu while the scan process is alive. For continuous interactivity

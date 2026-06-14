@@ -65,12 +65,16 @@ def _tg_call(method: str, payload: dict) -> bool:
     if not token:
         log.warning("TELEGRAM_BOT_TOKEN not set — skipping Telegram")
         return False
+    chat = payload.get("chat_id", "?")
+    log.debug("tg %s -> chat=%s text_len=%s", method, chat,
+              len(str(payload.get("text") or payload.get("caption") or "")))
     try:
         r = httpx.post(TG_API.format(token=token, method=method),
                        data=payload, timeout=30)
         if r.status_code != 200:
             log.warning("telegram %s -> %s %s", method, r.status_code, r.text[:200])
             return False
+        log.debug("tg %s -> chat=%s OK (status=%d)", method, chat, r.status_code)
         return True
     except Exception as e:  # noqa: BLE001
         log.warning("telegram %s failed: %s", method, e)
@@ -321,12 +325,21 @@ def flush_unnotified(store, now: datetime, morning: bool = False,
     """Notify every listing with notified_at IS NULL, then stamp them. Returns
     the number notified. `night_summary` titles the first post-quiet batch."""
     eligible = store.get_unnotified()
+    log.debug("flush_unnotified: eligible=%d morning=%s night_summary=%s",
+              len(eligible), morning, night_summary)
     if not eligible:
         log.info("no unnotified listings to flush")
         return 0
 
+    for x in eligible:
+        log.debug("eligible listing: id=%s price=%s addr=%s city=%s",
+                  x.get("listing_id"), x.get("price"),
+                  x.get("address"), x.get("city"))
+
     # Snapshot per-chat settings once so they can't change mid-batch.
-    chat_settings = {c: store.get_notification_settings(c) for c in _tg_chats()}
+    chats = _tg_chats()
+    chat_settings = {c: store.get_notification_settings(c) for c in chats}
+    log.debug("tg chats: %s; test_mode=%s", chats, _test_mode())
 
     count = len(eligible)
     date_str = now.strftime("%d/%m/%Y")
@@ -387,8 +400,12 @@ def _listing_still_live(url: str) -> bool:
                 "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
                 "AppleWebKit/537.36 (KHTML, like Gecko) "
                 "Chrome/137.0.0.0 Safari/537.36")})
-        return resp.status_code != 404
-    except Exception:
+        still_live = resp.status_code != 404
+        log.debug("listing_still_live: url=%s status=%d -> %s",
+                  url, resp.status_code, "LIVE" if still_live else "GONE")
+        return still_live
+    except Exception as e:
+        log.debug("listing_still_live: url=%s network error=%s -> assume LIVE", url, e)
         return True  # network error → assume still live
 
 
@@ -416,6 +433,8 @@ def flush_removed(store, now: datetime) -> int:
                  "— clearing removed_at: %s", len(false_positives), fp_ids)
         store.clear_removed(fp_ids)
 
+    log.debug("removal check: %d candidates, %d confirmed gone, %d false-positives",
+              len(removed), len(confirmed), len(false_positives))
     if not confirmed:
         return 0
 

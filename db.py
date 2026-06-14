@@ -133,6 +133,7 @@ class Store:
             self._enter_fallback()
             return
         try:
+            log.debug("connecting to Neon (timeout=15s) url=***%s", self.url[-20:] if self.url else "")
             self.conn = psycopg2.connect(self.url, connect_timeout=15)
             self.conn.autocommit = True
             with self.conn.cursor() as cur:
@@ -287,13 +288,20 @@ class Store:
         """Record every seen listing; insert NEW matched ones into `listings`
         (notified_at NULL); update last_seen / price_history for ones already in
         `listings`."""
+        n_insert = n_update = n_seen_only = 0
         for x in listings:
             lid = x["listing_id"]
             self._upsert_seen(lid, today)
             if self._listing_exists(lid):
                 self._update_existing(x, today)
+                n_update += 1
             elif lid in matched_ids:
                 self._insert_matched(x, today)
+                n_insert += 1
+            else:
+                n_seen_only += 1
+        log.debug("upsert_listings: total=%d inserted=%d updated=%d seen_only=%d",
+                  len(listings), n_insert, n_update, n_seen_only)
         if self.fallback:
             self._save_backup()
 
@@ -315,6 +323,9 @@ class Store:
                 (lid, today))
 
     def _insert_matched(self, x: dict, today: date):
+        log.debug("inserting matched listing: id=%s price=%s addr=%s city=%s features=%s",
+                  x.get("listing_id"), x.get("price"), x.get("address"),
+                  x.get("city"), x.get("features"))
         row = {
             "listing_id": x["listing_id"], "address": x.get("address"),
             "neighborhood": x.get("neighborhood"), "city": x.get("city"),
@@ -348,6 +359,7 @@ class Store:
     def _update_existing(self, x: dict, today: date):
         lid = x["listing_id"]
         new_price = x.get("price")
+        log.debug("updating existing listing: id=%s new_price=%s", lid, new_price)
         if self.fallback:
             row = self.backup["listings"].get(lid)
             if not row:
@@ -415,6 +427,9 @@ class Store:
                                interval_minutes: int) -> list:
         """Stamp removed_at on notified listings absent from this scrape for at
         least 3 consecutive scan cycles (interval_minutes * 3). Returns newly-marked rows."""
+        threshold_minutes = interval_minutes * 3
+        log.debug("mark_removed_if_absent: scraped=%d threshold=%dmin (%.1fh)",
+                  len(scraped_ids), threshold_minutes, threshold_minutes / 60)
         if not scraped_ids:
             # An empty scrape means something upstream broke — never mass-mark.
             return []
@@ -434,6 +449,7 @@ class Store:
                                    "neighborhood": row.get("neighborhood")})
             if marked:
                 self._save_backup()
+            log.debug("mark_removed_if_absent (fallback): marked %d listings", len(marked))
             return marked
         with self.conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             cur.execute(
@@ -444,7 +460,9 @@ class Store:
                 "AND last_seen < NOW() - (%(minutes)s * INTERVAL '1 minute') "
                 "RETURNING listing_id, address, price, neighborhood",
                 {"ids": list(scraped_ids), "minutes": interval_minutes * 3})
-            return [dict(r) for r in cur.fetchall()]
+            rows = [dict(r) for r in cur.fetchall()]
+            log.debug("mark_removed_if_absent (neon): marked %d listings", len(rows))
+            return rows
 
     def get_removed_unnotified(self) -> list:
         if self.fallback:

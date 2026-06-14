@@ -363,7 +363,9 @@ def _looks_blocked(page) -> bool:
     if any(m in html for m in BLOCK_MARKERS):
         # Only a block if the listing feed never rendered.
         if page.query_selector("a[href*='/realestate/item/']") is None:
+            log.debug("block detected: marker found and no listing feed present")
             return True
+    log.debug("block check: no block markers / listing feed present")
     return False
 
 
@@ -566,11 +568,15 @@ def _derive_features(grid: list, md: dict, description: str) -> list:
     grid_texts = " ".join(features)
     desc = description or ""
 
+    log.debug("feature derivation: grid_present=%s parking_value=%s desc_len=%d",
+              features[:], md.get("parking-value"), len(desc))
+
     # --- מרפסת (balcony): grid is authoritative; description only as fallback
     balcony_in_grid = any(g.get("testid") == "balcony-item" for g in grid)
     if not any(w in grid_texts for w in _BALCONY_WORDS):
         if not balcony_in_grid and any(w in desc for w in _BALCONY_WORDS):
             features.append("מרפסת")
+            log.debug("מרפסת added from description (not in grid)")
 
     # --- חניה (parking): parking-value count, else grid chip, else description
     parking_count = _to_int(md.get("parking-value")) or 0
@@ -580,13 +586,18 @@ def _derive_features(grid: list, md: dict, description: str) -> list:
             or any(w in desc for w in _PARKING_WORDS)):
         if not any("חני" in f for f in features):
             features.append("חניה")
+            log.debug("חניה added: count=%d chip=%s desc=%s",
+                      parking_count, parking_chip,
+                      any(w in desc for w in _PARKING_WORDS))
 
     # --- אמבטיה (bathtub): Yad2 has no structured field; description only.
     #     'אמבט' matches bath/bathtub but NOT 'מקלחת' (shower).
     if not any("אמבט" in f for f in features):
         if any(w in desc for w in _BATH_WORDS):
             features.append("אמבטיה")
+            log.debug("אמבטיה added from description")
 
+    log.debug("final features: %s", features)
     return features
 
 
@@ -629,7 +640,9 @@ def _scrape_list_pages(ctx, search_url: str, result: ScrapeResult) -> dict:
     """Returns {listing_id: stage1_dict} across all pages."""
     page = ctx.new_page()
     collected: dict[str, dict] = {}
+    t_s1 = time.time()
 
+    log.debug("stage 1: navigating to search URL")
     page.goto(search_url, wait_until="domcontentloaded")
     _human_delay(2, 4)
     _dismiss_cookies(page)
@@ -637,6 +650,7 @@ def _scrape_list_pages(ctx, search_url: str, result: ScrapeResult) -> dict:
         page.wait_for_selector("a[href*='/realestate/item/']", timeout=20000)
     except PWTimeout:
         if _looks_blocked(page):
+            log.debug("stage 1: blocked on initial load")
             result.status = "blocked"
             return collected
 
@@ -644,6 +658,8 @@ def _scrape_list_pages(ctx, search_url: str, result: ScrapeResult) -> dict:
     result.total_reported = total
     page_count = _read_page_count(page, total)
     log.info("list: total=%s pages=%s", total, page_count)
+    log.debug("stage 1: %.1fs to load first page, found total=%s pages=%s",
+              time.time() - t_s1, total, page_count)
 
     for page_no in range(1, page_count + 1):
         if page_no > 1:
@@ -669,14 +685,20 @@ def _scrape_list_pages(ctx, search_url: str, result: ScrapeResult) -> dict:
         for c in cards:
             lid = c["id"]
             if lid in collected:
+                log.debug("page %s: duplicate card %s — skipping", page_no, lid)
                 continue
             stage1 = _build_stage1(c)
             collected[lid] = stage1
             new_on_page += 1
+            log.debug("page %s: collected id=%s price=%s rooms=%s city=%s addr=%s",
+                      page_no, lid, c.get("price"), stage1.get("rooms"),
+                      stage1.get("city"), stage1.get("address"))
         result.pages_scraped += 1
         log.info("page %s: %s cards (%s new)", page_no, len(cards), new_on_page)
         _human_delay(2, 5)
 
+    log.debug("stage 1 complete: %.1fs, %d total listings collected across %d pages",
+              time.time() - t_s1, len(collected), result.pages_scraped)
     return collected
 
 
@@ -715,9 +737,13 @@ def _build_stage1(card: dict) -> dict:
 # Stage 2 — detail pages (new listings only)
 # --------------------------------------------------------------------------- #
 def _scrape_detail(ctx, listing: dict) -> bool:
+    lid = listing["listing_id"]
     page = ctx.new_page()
+    t_detail = time.time()
+    log.debug("detail scrape start: id=%s url=%s", lid, listing["listing_url"])
     try:
         if not _goto_with_retry(page, listing["listing_url"]):
+            log.debug("detail scrape failed: id=%s could not navigate", lid)
             return False
         _human_delay(2, 4)
         _dismiss_cookies(page)
@@ -729,9 +755,13 @@ def _scrape_detail(ctx, listing: dict) -> bool:
             )
         except PWTimeout:
             if _looks_blocked(page):
-                log.warning("detail %s appears blocked", listing["listing_id"])
+                log.warning("detail %s appears blocked", lid)
                 return False
+            log.debug("detail %s: timeout waiting for feature section (continuing anyway)", lid)
         data = page.evaluate(_JS_DETAIL)
+        log.debug("detail %s: grid_items=%d md_keys=%s desc_len=%d",
+                  lid, len(data.get("grid") or []),
+                  list((data.get("md") or {}).keys()), len(data.get("description") or ""))
         listing["features"] = _derive_features(
             data["grid"], data["md"], data["description"])
         listing["_detail_scraped"] = True
@@ -776,6 +806,9 @@ def _scrape_detail(ctx, listing: dict) -> bool:
         listing["phone"] = (_try_phone(page)
                             if os.environ.get("YAD2_FETCH_PHONE", "").lower()
                             in ("1", "true", "yes") else None)
+        log.debug("detail scrape done: id=%s elapsed=%.1fs features=%s floor=%s city=%s",
+                  lid, time.time() - t_detail, listing.get("features"),
+                  listing.get("floor"), listing.get("city"))
         return True
     finally:
         page.close()
@@ -828,6 +861,9 @@ def run_scrape(known_ids: set | None = None,
     known_ids = known_ids or set()
     result = ScrapeResult()
     video_dir = _resolve_video_dir()  # always-on recording (unless disabled)
+    t_run = time.time()
+    log.debug("run_scrape start: known_ids=%d detail_limit=%s video_dir=%s",
+              len(known_ids), detail_limit, video_dir)
 
     try:
         with sync_playwright() as p:
@@ -839,7 +875,9 @@ def run_scrape(known_ids: set | None = None,
                 # retry after a wait usually succeeds.
                 collected = {}
                 for attempt in (1, 2):
+                    log.debug("stage 1 attempt %d", attempt)
                     result.status = "ok"
+                    result.pages_scraped = 0
                     collected = _scrape_list_pages(ctx, search_url, result)
                     if result.status != "blocked" and collected:
                         break
@@ -850,21 +888,30 @@ def run_scrape(known_ids: set | None = None,
                         break
 
                 if result.status == "blocked":
+                    log.debug("returning early: stage 1 blocked after retries")
                     return result
 
                 listings = list(collected.values())
                 result.listings = listings
+                log.debug("stage 1 finished: %d listings, %d new (not in known_ids)",
+                          len(listings),
+                          sum(1 for x in listings if x["listing_id"] not in known_ids))
 
                 # Stage 2 — only NEW listing_ids.
                 new = [x for x in listings if x["listing_id"] not in known_ids]
                 if detail_limit is not None:
                     new = new[:detail_limit]
                 log.info("stage 2: %s new listings to detail-scrape", len(new))
+                detail_failures = 0
                 for i, listing in enumerate(new, start=1):
                     ok = _scrape_detail(ctx, listing)
                     if ok:
                         result.details_scraped += 1
+                        detail_failures = 0
                     else:
+                        detail_failures += 1
+                        log.debug("detail %s/%s %s FAILED (consecutive_failures=%d)",
+                                  i, len(new), listing["listing_id"], detail_failures)
                         # block during details: stop early, keep what we have
                         if _looks_blocked_count(result):
                             log.warning("repeated detail failures — stopping stage 2")
@@ -873,6 +920,8 @@ def run_scrape(known_ids: set | None = None,
                              i, len(new), listing["listing_id"],
                              len(listing["features"]))
                     _human_delay(5, 10)
+                log.debug("stage 2 finished: %d/%d scraped successfully",
+                          result.details_scraped, len(new))
                 return result
             finally:
                 ctx.close()
@@ -882,6 +931,7 @@ def run_scrape(known_ids: set | None = None,
         result.error = str(e)
         return result
     finally:
+        log.debug("run_scrape total elapsed: %.1fs", time.time() - t_run)
         # Transcode this run's .webm files to .mp4 now that the browser is closed
         # and the files are flushed, then prune old runs so disk use is bounded.
         if video_dir:
