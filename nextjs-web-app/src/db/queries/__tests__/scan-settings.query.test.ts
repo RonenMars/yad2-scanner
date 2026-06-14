@@ -128,7 +128,7 @@ describe("saveScanSettings", () => {
     await saveScanSettings({ priceMin: 8000, scanIntervalMinutes: 60 });
 
     // onConflictDoUpdate set should contain the patched fields
-    const [conflictArg] = onConflictDoUpdate.mock.calls[0] as [{ set: Record<string, unknown> }];
+    const [conflictArg] = onConflictDoUpdate.mock.calls[0] as unknown as [{ set: Record<string, unknown> }];
     expect(conflictArg.set).toMatchObject({
       priceMin: 8000,
       scanIntervalMinutes: 60,
