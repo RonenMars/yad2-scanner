@@ -1,4 +1,4 @@
-import { jsonb, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { boolean, doublePrecision, integer, jsonb, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 
 /**
@@ -26,6 +26,33 @@ type NotificationRow = {
  * Keyed by `listing_id` — the stable, unique Yad2 key on `listings` — so a row
  * survives the serial `id` changing and is trivially joinable.
  */
+/**
+ * Scanner search configuration — single row (id=1), owned by the Python scraper
+ * but editable here. The scraper seeds defaults on first connect; this app reads
+ * and updates the same row. Never run `db:pull` for this table — it lives here.
+ */
+export const scanSettings = pgTable("scan_settings", {
+  id: integer().primaryKey().default(1),
+  priceMin: integer("price_min").notNull().default(6000),
+  priceMax: integer("price_max").notNull().default(9000),
+  roomsMin: doublePrecision("rooms_min").notNull().default(4),
+  roomsMax: doublePrecision("rooms_max").notNull().default(5),
+  area: integer().notNull().default(8),
+  requireBalcony: boolean("require_balcony").notNull().default(true),
+  requireShelter: boolean("require_shelter").notNull().default(true),
+  requireWarehouse: boolean("require_warehouse").notNull().default(true),
+  requiredFeatures: jsonb("required_features")
+    .$type<string[]>()
+    .notNull()
+    .default(sql`'[]'::jsonb`),
+  quietStart: text("quiet_start").notNull().default("23:30"),
+  quietEnd: text("quiet_end").notNull().default("08:30"),
+  scanIntervalMinutes: integer("scan_interval_minutes").notNull().default(180),
+  updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).default(
+    sql`now()`
+  ),
+});
+
 export const listingUserMeta = pgTable("listing_user_meta", {
   listingId: text("listing_id").primaryKey().notNull(),
   status: text().notNull().default("pending"),
