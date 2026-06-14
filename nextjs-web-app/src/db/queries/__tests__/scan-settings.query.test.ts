@@ -12,7 +12,7 @@ vi.mock("@/db/client", () => ({
 import { db } from "@/db/client";
 import { getScanSettings, saveScanSettings } from "@/db/queries/scan-settings";
 
-const mockDb = db as { select: ReturnType<typeof vi.fn>; insert: ReturnType<typeof vi.fn> };
+const mockDb = db as unknown as { select: ReturnType<typeof vi.fn>; insert: ReturnType<typeof vi.fn> };
 
 // ---------------------------------------------------------------------------
 // Chainable-mock helpers
@@ -128,7 +128,7 @@ describe("saveScanSettings", () => {
     await saveScanSettings({ priceMin: 8000, scanIntervalMinutes: 60 });
 
     // onConflictDoUpdate set should contain the patched fields
-    const [conflictArg] = onConflictDoUpdate.mock.calls[0];
+    const [conflictArg] = onConflictDoUpdate.mock.calls[0] as [{ set: Record<string, unknown> }];
     expect(conflictArg.set).toMatchObject({
       priceMin: 8000,
       scanIntervalMinutes: 60,

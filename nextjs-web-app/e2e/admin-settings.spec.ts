@@ -58,7 +58,7 @@ test.describe("/admin/settings", () => {
 
     await page.reload();
 
-    await expect(page.locator('input[type="number"]').nth(1)).toHaveValue(10500);
+    await expect(page.locator('input[type="number"]').nth(1)).toHaveValue("10500");
   });
 
   test("nav הגדרות link points to /admin/settings", async ({ page }) => {
