@@ -457,6 +457,25 @@ class Store:
                         "AND removal_notified_at IS NULL ORDER BY removed_at")
             return [dict(r) for r in cur.fetchall()]
 
+    def clear_removed(self, listing_ids: list):
+        """Clear removed_at/removal_notified_at and refresh last_seen for listings
+        confirmed still live on Yad2 via URL check."""
+        if not listing_ids:
+            return
+        if self.fallback:
+            now_iso = datetime.now(timezone.utc).isoformat()
+            for lid in listing_ids:
+                if lid in self.backup["listings"]:
+                    self.backup["listings"][lid]["removed_at"] = None
+                    self.backup["listings"][lid]["removal_notified_at"] = None
+                    self.backup["listings"][lid]["last_seen"] = now_iso
+            self._save_backup()
+            return
+        with self.conn.cursor() as cur:
+            cur.execute(
+                "UPDATE listings SET removed_at=NULL, removal_notified_at=NULL, "
+                "last_seen=NOW() WHERE listing_id = ANY(%s)", (list(listing_ids),))
+
     def mark_removal_notified(self, listing_ids: list, ts: datetime):
         if not listing_ids:
             return
@@ -792,6 +811,9 @@ class MultiStore:
 
     def get_removed_unnotified(self):
         return self.base.get_removed_unnotified()
+
+    def clear_removed(self, listing_ids):
+        self.base.clear_removed(listing_ids)
 
     def mark_removal_notified(self, listing_ids, ts):
         self.base.mark_removal_notified(listing_ids, ts)
