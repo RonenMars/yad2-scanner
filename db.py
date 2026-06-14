@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import json
 import logging
-from datetime import date, datetime
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 try:
@@ -58,6 +58,7 @@ ALTER TABLE listings ADD COLUMN IF NOT EXISTS phone TEXT;
 ALTER TABLE listings ADD COLUMN IF NOT EXISTS map_url TEXT;
 ALTER TABLE listings ADD COLUMN IF NOT EXISTS removed_at TIMESTAMPTZ;
 ALTER TABLE listings ADD COLUMN IF NOT EXISTS removal_notified_at TIMESTAMPTZ;
+ALTER TABLE listings ALTER COLUMN last_seen TYPE TIMESTAMPTZ USING last_seen::TIMESTAMPTZ;
 CREATE TABLE IF NOT EXISTS daily_summaries (
   id SERIAL PRIMARY KEY,
   summary_date DATE UNIQUE,
@@ -322,7 +323,7 @@ class Store:
             "listing_url": x.get("listing_url"),
             "thumbnail_url": x.get("thumbnail_url"),
             "date_found": str(today), "notified_at": None,
-            "last_seen": str(today),
+            "last_seen": datetime.now(timezone.utc).isoformat(),
             "price_history": [{"date": str(today), "price": x.get("price")}],
         }
         if self.fallback:
@@ -337,7 +338,7 @@ class Store:
                 "%(rooms)s,%(sqm)s,%(floor)s,%(property_type)s,%(elevator)s,%(phone)s,"
                 "%(map_url)s,%(features)s,"
                 "%(listing_url)s,%(thumbnail_url)s,%(date_found)s,%(notified_at)s,"
-                "%(last_seen)s,%(price_history)s) ON CONFLICT (listing_id) DO NOTHING",
+                "NOW(),%(price_history)s) ON CONFLICT (listing_id) DO NOTHING",
                 self._row_for_sql(row))
 
     def _update_existing(self, x: dict, today: date):
@@ -347,7 +348,7 @@ class Store:
             row = self.backup["listings"].get(lid)
             if not row:
                 return
-            row["last_seen"] = str(today)
+            row["last_seen"] = datetime.now(timezone.utc).isoformat()
             if new_price and new_price != row.get("price"):
                 ph = row.get("price_history") or []
                 ph.append({"date": str(today), "price": new_price})
@@ -363,12 +364,12 @@ class Store:
                 ph = cur_row[1] or []
                 ph.append({"date": str(today), "price": new_price})
                 cur.execute(
-                    "UPDATE listings SET last_seen=%s, price=%s, price_history=%s "
+                    "UPDATE listings SET last_seen=NOW(), price=%s, price_history=%s "
                     "WHERE listing_id=%s",
-                    (today, new_price, json.dumps(ph, ensure_ascii=False), lid))
+                    (new_price, json.dumps(ph, ensure_ascii=False), lid))
             else:
-                cur.execute("UPDATE listings SET last_seen=%s WHERE listing_id=%s",
-                            (today, lid))
+                cur.execute("UPDATE listings SET last_seen=NOW() WHERE listing_id=%s",
+                            (lid,))
 
     def mark_notified(self, listing_ids: list, ts: datetime):
         if not listing_ids:
@@ -386,22 +387,23 @@ class Store:
     # ------------------------------------------------------------------ #
     # removed-listing tracking
     # ------------------------------------------------------------------ #
-    def mark_removed_if_absent(self, scraped_ids: set, today: date) -> list:
-        """Stamp removed_at on notified listings absent from this scrape AND
-        from at least one prior scrape (last_seen < today — 1-day grace against
-        transient Yad2 pagination glitches). Returns the newly-marked rows."""
+    def mark_removed_if_absent(self, scraped_ids: set, today: date,
+                               interval_minutes: int) -> list:
+        """Stamp removed_at on notified listings absent from this scrape for at
+        least 3 consecutive scan cycles (interval_minutes * 3). Returns newly-marked rows."""
         if not scraped_ids:
             # An empty scrape means something upstream broke — never mass-mark.
             return []
         if self.fallback:
+            threshold = datetime.now(timezone.utc) - timedelta(minutes=interval_minutes * 3)
             marked = []
             for lid, row in self.backup["listings"].items():
                 if (lid not in scraped_ids
                         and row.get("notified_at")
                         and not row.get("removed_at")
                         and row.get("last_seen")
-                        and _as_date(row["last_seen"]) < today):
-                    row["removed_at"] = datetime.now().isoformat()
+                        and _as_datetime(row["last_seen"]) < threshold):
+                    row["removed_at"] = datetime.now(timezone.utc).isoformat()
                     marked.append({"listing_id": lid,
                                    "address": row.get("address"),
                                    "price": row.get("price"),
@@ -415,9 +417,9 @@ class Store:
                 "WHERE listing_id != ALL(%(ids)s) "
                 "AND notified_at IS NOT NULL "
                 "AND removed_at IS NULL "
-                "AND last_seen < %(today)s "
+                "AND last_seen < NOW() - (%(minutes)s * INTERVAL '1 minute') "
                 "RETURNING listing_id, address, price, neighborhood",
-                {"ids": list(scraped_ids), "today": today})
+                {"ids": list(scraped_ids), "minutes": interval_minutes * 3})
             return [dict(r) for r in cur.fetchall()]
 
     def get_removed_unnotified(self) -> list:
@@ -629,6 +631,14 @@ def _as_date(v) -> date:
     return datetime.fromisoformat(str(v)).date()
 
 
+def _as_datetime(v) -> datetime:
+    """Parse a last_seen value that may be a legacy date string or a new ISO timestamp."""
+    if isinstance(v, datetime):
+        return v if v.tzinfo else v.replace(tzinfo=timezone.utc)
+    dt = datetime.fromisoformat(str(v).replace("Z", "+00:00"))
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
 # --------------------------------------------------------------------------- #
 # MultiStore — Neon AND Sheets as live channels, JSON as fallback
 # --------------------------------------------------------------------------- #
@@ -703,8 +713,8 @@ class MultiStore:
         self._fan("record_run", status, now, quiet)
 
     # removed-listing tracking — base only (the Sheet has no removal columns)
-    def mark_removed_if_absent(self, scraped_ids, today):
-        return self.base.mark_removed_if_absent(scraped_ids, today)
+    def mark_removed_if_absent(self, scraped_ids, today, interval_minutes):
+        return self.base.mark_removed_if_absent(scraped_ids, today, interval_minutes)
 
     def get_removed_unnotified(self):
         return self.base.get_removed_unnotified()

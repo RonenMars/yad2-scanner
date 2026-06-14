@@ -422,13 +422,22 @@ def run_full(mode: str) -> int:
                           matched_ids={m["listing_id"] for m in matched},
                           today=today)
 
-    # Listings absent from this scrape AND yesterday's (1-day grace) that were
-    # already sent to users get removed_at stamped; alerted below outside quiet.
+    # Listings absent from this scrape for 2+ calendar days get removed_at stamped;
+    # alerted below outside quiet hours. Skip if the scrape was incomplete (missed
+    # pages) to avoid false "removed" alerts for listings that just weren't fetched.
     scraped_ids = {x["listing_id"] for x in result.listings}
-    newly_removed = store.mark_removed_if_absent(scraped_ids, today)
-    if newly_removed:
-        log.info("marked %s listings as removed: %s", len(newly_removed),
-                 ", ".join(r["listing_id"] for r in newly_removed))
+    total = result.total_reported or 0
+    expected_pages = max(1, (total + 39) // 40) if total else None
+    if expected_pages and result.pages_scraped < expected_pages:
+        log.warning("partial scrape (%s/%s pages) — skipping removal marking",
+                    result.pages_scraped, expected_pages)
+        newly_removed = []
+    else:
+        newly_removed = store.mark_removed_if_absent(
+            scraped_ids, today, settings["scan_interval_minutes"])
+        if newly_removed:
+            log.info("marked %s listings as removed: %s", len(newly_removed),
+                     ", ".join(r["listing_id"] for r in newly_removed))
 
     # ---- quiet hours: save only, suppress notifications ----
     if quiet:
