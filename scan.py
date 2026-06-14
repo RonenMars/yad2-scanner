@@ -22,14 +22,18 @@ run then flushes everything accumulated via the notified_at IS NULL rule.
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import logging.handlers
 import os
 import sys
 import time
+import uuid
 from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
+
+from pythonjsonlogger import jsonlogger
 
 from dotenv import load_dotenv
 
@@ -46,26 +50,48 @@ log = logging.getLogger("yad2")
 # --------------------------------------------------------------------------- #
 # Logging
 # --------------------------------------------------------------------------- #
+class _RunContext(logging.Filter):
+    """Injects run_id and app name into every log record."""
+    def __init__(self):
+        super().__init__()
+        self.run_id = str(uuid.uuid4())[:8]
+
+    def filter(self, record):
+        record.run_id = self.run_id
+        record.app = "yad2-scanner"
+        return True
+
+
 def setup_logging() -> None:
-    fmt = logging.Formatter(
+    json_fmt = jsonlogger.JsonFormatter(
+        fmt="%(timestamp)s %(levelname)s %(name)s %(message)s %(run_id)s %(app)s",
+        rename_fields={"levelname": "level", "name": "logger"},
+        timestamp=True,
+    )
+    plain_fmt = logging.Formatter(
         "%(asctime)s %(levelname)-7s %(name)s: %(message)s",
         datefmt="%Y-%m-%d %H:%M:%S",
     )
+
     # Daily-rotating file handler — keeps 6 days of history (144 h).
     # Files are named scan.log.YYYY-MM-DD after rotation.
     # File handler captures DEBUG and above so post-mortem analysis has full detail.
     fh = logging.handlers.TimedRotatingFileHandler(
         LOG_PATH, when="midnight", backupCount=6, encoding="utf-8")
     fh.setLevel(logging.DEBUG)
-    fh.setFormatter(fmt)
+    fh.setFormatter(json_fmt)
+    _ctx = _RunContext()
+    fh.addFilter(_ctx)
+
     # Console handler — INFO+ only so the terminal stays readable.
     sh = logging.StreamHandler(sys.stdout)
     sh.setLevel(logging.INFO)
-    sh.setFormatter(fmt)
+    sh.setFormatter(plain_fmt)
     try:
         sys.stdout.reconfigure(encoding="utf-8")
     except Exception:  # noqa: BLE001
         pass
+
     root = logging.getLogger("yad2")
     root.setLevel(logging.DEBUG)  # let handlers decide their own threshold
     root.handlers.clear()
@@ -98,13 +124,13 @@ def _trim_log_by_age(path: Path, cutoff: datetime) -> None:
     # Find the index of the first line whose timestamp >= cutoff.
     keep_from = None
     for i, line in enumerate(lines):
-        ts_str = line[:19]
         try:
-            ts = datetime.strptime(ts_str, "%Y-%m-%d %H:%M:%S").replace(tzinfo=TZ)
+            ts_str = json.loads(line).get("timestamp", "")[:19]
+            ts = datetime.strptime(ts_str, "%Y-%m-%dT%H:%M:%S").replace(tzinfo=TZ)
             if ts >= cutoff:
                 keep_from = i
                 break
-        except ValueError:
+        except (ValueError, json.JSONDecodeError, AttributeError):
             continue
 
     if keep_from is None:
