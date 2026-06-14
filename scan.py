@@ -453,6 +453,8 @@ def run_full(mode: str) -> int:
                            morning=(mode == "morning"),
                            night_summary=first_after_quiet)
     notif.flush_removed(store, now)
+    notif.flush_reopened(store, now)
+    notif.flush_price_changes(store, now)
 
     # ---- daily summary at/after 21:00, once per day (not in morning mode) ----
     if mode != "morning" and is_summary_time(now):
