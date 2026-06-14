@@ -406,6 +406,78 @@ def flush_removed(store, now: datetime) -> int:
     return count
 
 
+def flush_reopened(store, now: datetime) -> int:
+    """Alert that a previously-removed listing reappeared on Yad2, then stamp
+    reopened_notified_at. Returns the number alerted."""
+    reopened = store.get_reopened_unnotified()
+    if not reopened:
+        return 0
+    chat_settings = {c: store.get_notification_settings(c) for c in _tg_chats()}
+    count = len(reopened)
+    log.info("flushing %s relisted alerts", count)
+    for x in reopened:
+        msg = (f"📢 *מודעה חזרה לשוק*\n"
+               f"{x.get('address') or ''} | ₪{x.get('price')} | "
+               f"{x.get('neighborhood') or x.get('city') or ''}\n"
+               f"{x.get('listing_url')}")
+        tg_send_message(msg, disable_preview=True, chat_settings=chat_settings)
+    html_rows = "".join(
+        f"<tr><td style='padding:8px;border-bottom:1px solid #eee'>"
+        f"<b>{x.get('address') or ''}</b>, "
+        f"{x.get('neighborhood') or x.get('city') or ''}<br>"
+        f"₪{x.get('price')}<br>"
+        f"<a href='{x.get('listing_url')}'>🔗 פתח ביד2</a>"
+        f"</td></tr>"
+        for x in reopened)
+    gmail_send(
+        f"📢 {count} מודעות חזרו לשוק",
+        f"<div dir='rtl' style='font-family:Arial,sans-serif'>"
+        f"<h2>📢 מודעות שחזרו לשוק</h2>"
+        f"<table style='border-collapse:collapse;width:100%'>{html_rows}</table>"
+        f"</div>")
+    store.mark_reopened_notified([x["listing_id"] for x in reopened], now)
+    log.info("marked %s relisted alerts notified", count)
+    return count
+
+
+def flush_price_changes(store, now: datetime) -> int:
+    """Alert price changes on already-notified listings, then stamp
+    price_change_notified_at. Returns the number alerted."""
+    changed = store.get_price_change_unnotified()
+    if not changed:
+        return 0
+    chat_settings = {c: store.get_notification_settings(c) for c in _tg_chats()}
+    count = len(changed)
+    log.info("flushing %s price-change alerts", count)
+    for x in changed:
+        ph = x.get("price_history") or []
+        prev_price = ph[-2]["price"] if len(ph) >= 2 else "?"
+        direction = "⬇️" if x.get("price", 0) < (prev_price or 0) else "⬆️"
+        msg = (f"{direction} *שינוי מחיר*\n"
+               f"{x.get('address') or ''} | "
+               f"₪{prev_price} ← ₪{x.get('price')} | "
+               f"{x.get('neighborhood') or x.get('city') or ''}\n"
+               f"{x.get('listing_url')}")
+        tg_send_message(msg, disable_preview=True, chat_settings=chat_settings)
+    html_rows = "".join(
+        f"<tr><td style='padding:8px;border-bottom:1px solid #eee'>"
+        f"<b>{x.get('address') or ''}</b>, "
+        f"{x.get('neighborhood') or x.get('city') or ''}<br>"
+        f"₪{(x.get('price_history') or [{}])[-2].get('price', '?')} ← ₪{x.get('price')}<br>"
+        f"<a href='{x.get('listing_url')}'>🔗 פתח ביד2</a>"
+        f"</td></tr>"
+        for x in changed)
+    gmail_send(
+        f"💰 {count} שינויי מחיר",
+        f"<div dir='rtl' style='font-family:Arial,sans-serif'>"
+        f"<h2>💰 שינויי מחיר בדירות</h2>"
+        f"<table style='border-collapse:collapse;width:100%'>{html_rows}</table>"
+        f"</div>")
+    store.mark_price_change_notified([x["listing_id"] for x in changed], now)
+    log.info("marked %s price-change alerts notified", count)
+    return count
+
+
 def send_summary_message(subject: str, tg_text: str, html: str) -> None:
     """Used by summarizer to fan a built summary out to both channels."""
     tg_send_message(tg_text, disable_preview=True)

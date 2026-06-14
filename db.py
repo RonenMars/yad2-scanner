@@ -59,6 +59,10 @@ ALTER TABLE listings ADD COLUMN IF NOT EXISTS map_url TEXT;
 ALTER TABLE listings ADD COLUMN IF NOT EXISTS removed_at TIMESTAMPTZ;
 ALTER TABLE listings ADD COLUMN IF NOT EXISTS removal_notified_at TIMESTAMPTZ;
 ALTER TABLE listings ALTER COLUMN last_seen TYPE TIMESTAMPTZ USING last_seen::TIMESTAMPTZ;
+ALTER TABLE listings ADD COLUMN IF NOT EXISTS reopened_at TIMESTAMPTZ;
+ALTER TABLE listings ADD COLUMN IF NOT EXISTS reopened_notified_at TIMESTAMPTZ;
+ALTER TABLE listings ADD COLUMN IF NOT EXISTS price_changed_at TIMESTAMPTZ;
+ALTER TABLE listings ADD COLUMN IF NOT EXISTS price_change_notified_at TIMESTAMPTZ;
 CREATE TABLE IF NOT EXISTS daily_summaries (
   id SERIAL PRIMARY KEY,
   summary_date DATE UNIQUE,
@@ -348,28 +352,48 @@ class Store:
             row = self.backup["listings"].get(lid)
             if not row:
                 return
+            was_removed = bool(row.get("removed_at"))
+            was_notified = bool(row.get("notified_at"))
             row["last_seen"] = datetime.now(timezone.utc).isoformat()
+            if was_removed:
+                row["reopened_at"] = datetime.now(timezone.utc).isoformat()
+                row["removed_at"] = None
+                row["removal_notified_at"] = None
             if new_price and new_price != row.get("price"):
                 ph = row.get("price_history") or []
                 ph.append({"date": str(today), "price": new_price})
                 row["price_history"] = ph
                 row["price"] = new_price
+                if not was_removed and was_notified:
+                    row["price_changed_at"] = datetime.now(timezone.utc).isoformat()
+                    row["price_change_notified_at"] = None
             return
         with self.conn.cursor() as cur:
-            cur.execute("SELECT price, price_history FROM listings WHERE listing_id=%s",
-                        (lid,))
+            cur.execute(
+                "SELECT price, price_history, removed_at, notified_at "
+                "FROM listings WHERE listing_id=%s", (lid,))
             cur_row = cur.fetchone()
-            old_price = cur_row[0] if cur_row else None
-            if new_price and new_price != old_price:
-                ph = cur_row[1] or []
-                ph.append({"date": str(today), "price": new_price})
-                cur.execute(
-                    "UPDATE listings SET last_seen=NOW(), price=%s, price_history=%s "
-                    "WHERE listing_id=%s",
-                    (new_price, json.dumps(ph, ensure_ascii=False), lid))
-            else:
-                cur.execute("UPDATE listings SET last_seen=NOW() WHERE listing_id=%s",
-                            (lid,))
+            if not cur_row:
+                return
+            old_price, ph, removed_at, notified_at = cur_row
+            was_removed = removed_at is not None
+            was_notified = notified_at is not None
+            price_changed = bool(new_price and new_price != old_price)
+            set_parts = ["last_seen=NOW()"]
+            params: list = []
+            if was_removed:
+                set_parts += ["reopened_at=NOW()", "removed_at=NULL",
+                               "removal_notified_at=NULL"]
+            if price_changed:
+                new_ph = (ph or []) + [{"date": str(today), "price": new_price}]
+                set_parts += ["price=%s", "price_history=%s"]
+                params += [new_price, json.dumps(new_ph, ensure_ascii=False)]
+                if not was_removed and was_notified:
+                    set_parts += ["price_changed_at=NOW()", "price_change_notified_at=NULL"]
+            params.append(lid)
+            cur.execute(
+                f"UPDATE listings SET {', '.join(set_parts)} WHERE listing_id=%s",
+                params)
 
     def mark_notified(self, listing_ids: list, ts: datetime):
         if not listing_ids:
@@ -444,6 +468,56 @@ class Store:
             return
         with self.conn.cursor() as cur:
             cur.execute("UPDATE listings SET removal_notified_at=%s "
+                        "WHERE listing_id = ANY(%s)", (ts, list(listing_ids)))
+
+    def get_reopened_unnotified(self) -> list:
+        if self.fallback:
+            return sorted(
+                [r for r in self.backup["listings"].values()
+                 if r.get("reopened_at") and not r.get("reopened_notified_at")],
+                key=lambda r: str(r.get("reopened_at")))
+        with self.conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute("SELECT * FROM listings WHERE reopened_at IS NOT NULL "
+                        "AND reopened_notified_at IS NULL ORDER BY reopened_at")
+            return [dict(r) for r in cur.fetchall()]
+
+    def mark_reopened_notified(self, listing_ids: list, ts: datetime):
+        if not listing_ids:
+            return
+        if self.fallback:
+            for lid in listing_ids:
+                if lid in self.backup["listings"]:
+                    self.backup["listings"][lid]["reopened_notified_at"] = ts.isoformat()
+            self._save_backup()
+            return
+        with self.conn.cursor() as cur:
+            cur.execute("UPDATE listings SET reopened_notified_at=%s "
+                        "WHERE listing_id = ANY(%s)", (ts, list(listing_ids)))
+
+    def get_price_change_unnotified(self) -> list:
+        if self.fallback:
+            return sorted(
+                [r for r in self.backup["listings"].values()
+                 if r.get("price_changed_at") and not r.get("price_change_notified_at")
+                 and r.get("notified_at")],
+                key=lambda r: str(r.get("price_changed_at")))
+        with self.conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute("SELECT * FROM listings WHERE price_changed_at IS NOT NULL "
+                        "AND price_change_notified_at IS NULL AND notified_at IS NOT NULL "
+                        "ORDER BY price_changed_at")
+            return [dict(r) for r in cur.fetchall()]
+
+    def mark_price_change_notified(self, listing_ids: list, ts: datetime):
+        if not listing_ids:
+            return
+        if self.fallback:
+            for lid in listing_ids:
+                if lid in self.backup["listings"]:
+                    self.backup["listings"][lid]["price_change_notified_at"] = ts.isoformat()
+            self._save_backup()
+            return
+        with self.conn.cursor() as cur:
+            cur.execute("UPDATE listings SET price_change_notified_at=%s "
                         "WHERE listing_id = ANY(%s)", (ts, list(listing_ids)))
 
     def count_removed_on(self, day: date) -> int:
@@ -712,7 +786,7 @@ class MultiStore:
     def record_run(self, status, now, quiet):
         self._fan("record_run", status, now, quiet)
 
-    # removed-listing tracking — base only (the Sheet has no removal columns)
+    # removal / reopen / price-change tracking — base only (no Sheet columns)
     def mark_removed_if_absent(self, scraped_ids, today, interval_minutes):
         return self.base.mark_removed_if_absent(scraped_ids, today, interval_minutes)
 
@@ -721,6 +795,18 @@ class MultiStore:
 
     def mark_removal_notified(self, listing_ids, ts):
         self.base.mark_removal_notified(listing_ids, ts)
+
+    def get_reopened_unnotified(self):
+        return self.base.get_reopened_unnotified()
+
+    def mark_reopened_notified(self, listing_ids, ts):
+        self.base.mark_reopened_notified(listing_ids, ts)
+
+    def get_price_change_unnotified(self):
+        return self.base.get_price_change_unnotified()
+
+    def mark_price_change_notified(self, listing_ids, ts):
+        self.base.mark_price_change_notified(listing_ids, ts)
 
     def count_removed_on(self, day):
         return self.base.count_removed_on(day)
