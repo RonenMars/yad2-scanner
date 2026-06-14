@@ -24,7 +24,7 @@ from __future__ import annotations
 import json
 import logging
 import os
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 import filters
@@ -291,7 +291,7 @@ class SheetsStore:
             self.data["seen"][lid] = str(today)
             if lid in self.data["listings"]:
                 row = self.data["listings"][lid]
-                row["last_seen"] = str(today)
+                row["last_seen"] = datetime.now(timezone.utc).isoformat()
                 np = x.get("price")
                 if np and np != row.get("price"):
                     ph = row.get("price_history") or []
@@ -311,7 +311,7 @@ class SheetsStore:
                     "listing_url": x.get("listing_url"),
                     "thumbnail_url": x.get("thumbnail_url"),
                     "date_found": str(today), "notified_at": None,
-                    "last_seen": str(today),
+                    "last_seen": datetime.now(timezone.utc).isoformat(),
                     "price_history": [{"date": str(today), "price": x.get("price")}],
                 }
         self._flush([LISTINGS, SEEN])
