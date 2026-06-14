@@ -1,6 +1,9 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
 import { saveScanSettingsAction } from "@/app/actions/scan-settings";
 import type { ScanSettings } from "@/db/queries/scan-settings";
 import { HE } from "@/locales/he";
@@ -12,37 +15,118 @@ const CONTROL_NARROW =
   "rounded-md border border-border bg-surface-raised px-2 py-1.5 text-sm text-foreground w-28";
 const SECTION_HEADING =
   "text-xs font-semibold uppercase tracking-wide text-muted border-b border-border pb-1";
+const FIELD_ERROR = "text-xs text-danger mt-0.5";
+
+const isHalfStep = (v: number) => Math.round(v * 2) === v * 2;
+
+const schema = z
+  .object({
+    priceMin: z
+      .number({ error: "חובה מספר" })
+      .int("חייב להיות מספר שלם")
+      .min(0, "חייב להיות 0 לפחות"),
+    priceMax: z
+      .number({ error: "חובה מספר" })
+      .int("חייב להיות מספר שלם")
+      .min(0, "חייב להיות 0 לפחות"),
+    roomsMin: z
+      .number({ error: "חובה מספר" })
+      .min(0, "חייב להיות 0 לפחות")
+      .refine(isHalfStep, "חייב להיות מכפלה של 0.5"),
+    roomsMax: z
+      .number({ error: "חובה מספר" })
+      .min(0, "חייב להיות 0 לפחות")
+      .refine(isHalfStep, "חייב להיות מכפלה של 0.5"),
+    area: z
+      .number({ error: "חובה מספר" })
+      .int("חייב להיות מספר שלם")
+      .min(1, "חייב להיות לפחות 1"),
+    requireBalcony: z.boolean(),
+    requireShelter: z.boolean(),
+    requireWarehouse: z.boolean(),
+    requiredFeatures: z.string(),
+    quietStart: z.string().regex(/^\d{2}:\d{2}$/, "פורמט שעה לא תקין"),
+    quietEnd: z.string().regex(/^\d{2}:\d{2}$/, "פורמט שעה לא תקין"),
+    scanIntervalMinutes: z
+      .number({ error: "חובה מספר" })
+      .int("חייב להיות מספר שלם")
+      .min(1, "חייב להיות לפחות 1"),
+  })
+  .superRefine((d, ctx) => {
+    if (d.priceMin > d.priceMax) {
+      ctx.addIssue({
+        code: "custom",
+        message: "מינימום לא יכול לעלות על מקסימום",
+        path: ["priceMin"],
+      });
+    }
+    if (d.roomsMin > d.roomsMax) {
+      ctx.addIssue({
+        code: "custom",
+        message: "מינימום לא יכול לעלות על מקסימום",
+        path: ["roomsMin"],
+      });
+    }
+  });
+
+type FormValues = z.infer<typeof schema>;
+
+function toFormValues(s: ScanSettings): FormValues {
+  return {
+    priceMin: s.priceMin,
+    priceMax: s.priceMax,
+    roomsMin: s.roomsMin,
+    roomsMax: s.roomsMax,
+    area: s.area,
+    requireBalcony: s.requireBalcony,
+    requireShelter: s.requireShelter,
+    requireWarehouse: s.requireWarehouse,
+    requiredFeatures: (s.requiredFeatures ?? []).join(", "),
+    quietStart: s.quietStart,
+    quietEnd: s.quietEnd,
+    scanIntervalMinutes: s.scanIntervalMinutes,
+  };
+}
 
 export function SettingsForm({ settings }: { settings: ScanSettings }) {
-  const [form, setForm] = useState(settings);
+  const [isPending, startTransition] = useTransition();
   const [saveStatus, setSaveStatus] = useState<"idle" | "saved" | "error">("idle");
   const [errorMsg, setErrorMsg] = useState("");
-  const [isPending, startTransition] = useTransition();
+  const [updatedAt, setUpdatedAt] = useState(settings.updatedAt);
 
-  function set<K extends keyof ScanSettings>(key: K, value: ScanSettings[K]) {
-    setForm((f) => ({ ...f, [key]: value }));
+  const {
+    register,
+    handleSubmit,
+    reset,
+    formState: { errors },
+  } = useForm<FormValues>({
+    resolver: zodResolver(schema),
+    defaultValues: toFormValues(settings),
+  });
+
+  function onSubmit(data: FormValues) {
     setSaveStatus("idle");
-  }
-
-  function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
     startTransition(async () => {
       const res = await saveScanSettingsAction({
-        priceMin: form.priceMin,
-        priceMax: form.priceMax,
-        roomsMin: form.roomsMin,
-        roomsMax: form.roomsMax,
-        area: form.area,
-        requireBalcony: form.requireBalcony,
-        requireShelter: form.requireShelter,
-        requireWarehouse: form.requireWarehouse,
-        requiredFeatures: form.requiredFeatures,
-        quietStart: form.quietStart,
-        quietEnd: form.quietEnd,
-        scanIntervalMinutes: form.scanIntervalMinutes,
+        priceMin: data.priceMin,
+        priceMax: data.priceMax,
+        roomsMin: data.roomsMin,
+        roomsMax: data.roomsMax,
+        area: data.area,
+        requireBalcony: data.requireBalcony,
+        requireShelter: data.requireShelter,
+        requireWarehouse: data.requireWarehouse,
+        requiredFeatures: data.requiredFeatures
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean),
+        quietStart: data.quietStart,
+        quietEnd: data.quietEnd,
+        scanIntervalMinutes: data.scanIntervalMinutes,
       });
       if (res.ok) {
-        setForm(res.settings);
+        reset(toFormValues(res.settings));
+        setUpdatedAt(res.settings.updatedAt);
         setSaveStatus("saved");
       } else {
         setErrorMsg(res.error);
@@ -58,7 +142,7 @@ export function SettingsForm({ settings }: { settings: ScanSettings }) {
       : HE.settings.save;
 
   return (
-    <form className="space-y-8" onSubmit={handleSubmit}>
+    <form className="space-y-8" onSubmit={handleSubmit(onSubmit)}>
       {/* ── Search params ── */}
       <section className="space-y-5">
         <h2 className={SECTION_HEADING}>{HE.settings.searchSection}</h2>
@@ -67,23 +151,31 @@ export function SettingsForm({ settings }: { settings: ScanSettings }) {
         <div className={LABEL}>
           <span>{HE.settings.priceRange}</span>
           <div className="flex items-center gap-2">
-            <input
-              className={CONTROL_NARROW}
-              dir="ltr"
-              min={0}
-              onChange={(e) => set("priceMin", +e.target.value)}
-              type="number"
-              value={form.priceMin}
-            />
+            <div className="flex flex-col">
+              <input
+                className={CONTROL_NARROW}
+                dir="ltr"
+                min={0}
+                type="number"
+                {...register("priceMin", { valueAsNumber: true })}
+              />
+              {errors.priceMin && (
+                <span className={FIELD_ERROR}>{errors.priceMin.message}</span>
+              )}
+            </div>
             <span className="text-muted">–</span>
-            <input
-              className={CONTROL_NARROW}
-              dir="ltr"
-              min={0}
-              onChange={(e) => set("priceMax", +e.target.value)}
-              type="number"
-              value={form.priceMax}
-            />
+            <div className="flex flex-col">
+              <input
+                className={CONTROL_NARROW}
+                dir="ltr"
+                min={0}
+                type="number"
+                {...register("priceMax", { valueAsNumber: true })}
+              />
+              {errors.priceMax && (
+                <span className={FIELD_ERROR}>{errors.priceMax.message}</span>
+              )}
+            </div>
             <span className="text-muted text-sm">₪</span>
           </div>
         </div>
@@ -92,25 +184,33 @@ export function SettingsForm({ settings }: { settings: ScanSettings }) {
         <div className={LABEL}>
           <span>{HE.settings.rooms}</span>
           <div className="flex items-center gap-2">
-            <input
-              className={CONTROL_NARROW}
-              dir="ltr"
-              min={0}
-              onChange={(e) => set("roomsMin", +e.target.value)}
-              step={0.5}
-              type="number"
-              value={form.roomsMin}
-            />
+            <div className="flex flex-col">
+              <input
+                className={CONTROL_NARROW}
+                dir="ltr"
+                min={0}
+                step={0.5}
+                type="number"
+                {...register("roomsMin", { valueAsNumber: true })}
+              />
+              {errors.roomsMin && (
+                <span className={FIELD_ERROR}>{errors.roomsMin.message}</span>
+              )}
+            </div>
             <span className="text-muted">–</span>
-            <input
-              className={CONTROL_NARROW}
-              dir="ltr"
-              min={0}
-              onChange={(e) => set("roomsMax", +e.target.value)}
-              step={0.5}
-              type="number"
-              value={form.roomsMax}
-            />
+            <div className="flex flex-col">
+              <input
+                className={CONTROL_NARROW}
+                dir="ltr"
+                min={0}
+                step={0.5}
+                type="number"
+                {...register("roomsMax", { valueAsNumber: true })}
+              />
+              {errors.roomsMax && (
+                <span className={FIELD_ERROR}>{errors.roomsMax.message}</span>
+              )}
+            </div>
             <span className="text-muted text-sm">{HE.settings.roomsUnit}</span>
           </div>
         </div>
@@ -122,10 +222,10 @@ export function SettingsForm({ settings }: { settings: ScanSettings }) {
             className={CONTROL_NARROW}
             dir="ltr"
             min={1}
-            onChange={(e) => set("area", +e.target.value)}
             type="number"
-            value={form.area}
+            {...register("area", { valueAsNumber: true })}
           />
+          {errors.area && <span className={FIELD_ERROR}>{errors.area.message}</span>}
         </div>
 
         {/* Amenity flags */}
@@ -140,10 +240,9 @@ export function SettingsForm({ settings }: { settings: ScanSettings }) {
           ).map(([key, label]) => (
             <label className="flex items-center gap-2 text-sm cursor-pointer" key={key}>
               <input
-                checked={form[key]}
                 className="h-4 w-4 rounded border-border accent-accent"
-                onChange={(e) => set(key, e.target.checked)}
                 type="checkbox"
+                {...register(key)}
               />
               {label}
             </label>
@@ -155,18 +254,9 @@ export function SettingsForm({ settings }: { settings: ScanSettings }) {
           <span>{HE.settings.requiredFeatures}</span>
           <input
             className={CONTROL}
-            onChange={(e) =>
-              set(
-                "requiredFeatures",
-                e.target.value
-                  .split(",")
-                  .map((s) => s.trim())
-                  .filter(Boolean)
-              )
-            }
             placeholder={HE.settings.requiredFeaturesPlaceholder}
             type="text"
-            value={(form.requiredFeatures ?? []).join(", ")}
+            {...register("requiredFeatures")}
           />
           <p className="text-xs text-faint">{HE.settings.requiredFeaturesHint}</p>
         </div>
@@ -180,21 +270,29 @@ export function SettingsForm({ settings }: { settings: ScanSettings }) {
         <div className={LABEL}>
           <span>{HE.settings.quietHours}</span>
           <div className="flex items-center gap-2">
-            <input
-              className={CONTROL_NARROW}
-              dir="ltr"
-              onChange={(e) => set("quietStart", e.target.value)}
-              type="time"
-              value={form.quietStart}
-            />
+            <div className="flex flex-col">
+              <input
+                className={CONTROL_NARROW}
+                dir="ltr"
+                type="time"
+                {...register("quietStart")}
+              />
+              {errors.quietStart && (
+                <span className={FIELD_ERROR}>{errors.quietStart.message}</span>
+              )}
+            </div>
             <span className="text-muted">–</span>
-            <input
-              className={CONTROL_NARROW}
-              dir="ltr"
-              onChange={(e) => set("quietEnd", e.target.value)}
-              type="time"
-              value={form.quietEnd}
-            />
+            <div className="flex flex-col">
+              <input
+                className={CONTROL_NARROW}
+                dir="ltr"
+                type="time"
+                {...register("quietEnd")}
+              />
+              {errors.quietEnd && (
+                <span className={FIELD_ERROR}>{errors.quietEnd.message}</span>
+              )}
+            </div>
           </div>
         </div>
 
@@ -206,12 +304,14 @@ export function SettingsForm({ settings }: { settings: ScanSettings }) {
               className={CONTROL_NARROW}
               dir="ltr"
               min={1}
-              onChange={(e) => set("scanIntervalMinutes", +e.target.value)}
               type="number"
-              value={form.scanIntervalMinutes}
+              {...register("scanIntervalMinutes", { valueAsNumber: true })}
             />
             <span className="text-muted text-sm">{HE.settings.minutes}</span>
           </div>
+          {errors.scanIntervalMinutes && (
+            <span className={FIELD_ERROR}>{errors.scanIntervalMinutes.message}</span>
+          )}
           <p className="text-xs text-faint">{HE.settings.scanIntervalHint}</p>
         </div>
       </section>
@@ -228,9 +328,9 @@ export function SettingsForm({ settings }: { settings: ScanSettings }) {
         {saveStatus === "error" && (
           <span className="text-xs text-danger">{errorMsg || HE.settings.saveFailed}</span>
         )}
-        {form.updatedAt && saveStatus !== "error" && (
+        {updatedAt && saveStatus !== "error" && (
           <span className="text-xs text-muted">
-            {HE.settings.updatedAt(new Date(form.updatedAt).toLocaleString("he-IL"))}
+            {HE.settings.updatedAt(new Date(updatedAt).toLocaleString("he-IL"))}
           </span>
         )}
       </div>
