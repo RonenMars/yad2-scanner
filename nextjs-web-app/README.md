@@ -18,6 +18,7 @@ this app only reads.
 | `/listings` | Virtualized, filterable, sortable table. Filters: city / neighborhood / property type, price / rooms / מ״ר ranges, a first-class **ממ"ד** toggle, and amenity chips. Keyset (cursor) pagination via infinite scroll. |
 | `/listings/[id]` | Listing detail — opens as a **drawer** over the list on click (intercepting route), or as a full page on deep-link/refresh. Thumbnail, map/phone/Yad2 links, ✅/❌ feature chips, price-history sparkline. |
 | `/dashboard` | Latest `daily_summaries`: KPI cards, avg/min/max price trend chart, top-listings, and price-drops. |
+| `/logs` | Live log browser — queries `app_log` (Python log records) and `audit_log` (business events) from Neon. Filter by level / run_id / logger / event_type / date. Click any row to expand its `payload` JSON. |
 
 ## Local development
 
@@ -48,6 +49,12 @@ npm run db:pull          # drizzle-kit pull -> src/db/schema.ts
 `src/db/0000_*.sql` and `src/db/meta/` are drizzle-kit's introspection snapshot
 (used to diff future pulls); they are **not** migrations and are never executed.
 
+**Exception — `src/db/queries/logs.ts`:** the `app_log` and `audit_log` tables are
+not included in `schema.ts` (they are scraper-internal and change independently).
+`logs.ts` queries them via raw `db.execute(sql\`...\`)` instead of the typed Drizzle
+API. Do not add them to `schema.ts` by hand; run `npm run db:pull` if you want them
+introspected.
+
 ## Project layout
 
 ```
@@ -55,10 +62,10 @@ src/
   db/
     client.ts            # Neon HTTP client + Drizzle (read-only)
     schema.ts            # introspected schema (generated)
-    queries/             # pure typed read queries (listings, summaries, filters)
+    queries/             # pure typed read queries (listings, summaries, filters, logs)
   lib/                   # features (ממ"ד/amenities), types, formatting, params
   components/            # listings table + filter bar, detail drawer, dashboard
-  app/                   # App Router routes (/listings, /listings/[id], /dashboard)
+  app/                   # App Router routes (/listings, /listings/[id], /dashboard, /logs)
 ```
 
 ## Deploy (Vercel + Neon)
