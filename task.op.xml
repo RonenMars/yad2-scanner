@@ -80,7 +80,7 @@
   <Actions Context="Author">
     <Exec>
       <Command>cmd.exe</Command>
-      <Arguments>/c ""C:\Users\PC\AppData\Local\Microsoft\WinGet\Links\op.exe" run --env-file="C:\Users\PC\Desktop\dev\yad2-scanner\.env.op" -- "C:\Users\PC\Desktop\dev\yad2-scanner\.venv\Scripts\python.exe" "C:\Users\PC\Desktop\dev\yad2-scanner\scan.py" 2>> "C:\Users\PC\Desktop\dev\yad2-scanner\scan.error.log""</Arguments>
+      <Arguments>/c ""C:\Users\PC\AppData\Local\Microsoft\WinGet\Links\op.exe" run --env-file="C:\Users\PC\Desktop\dev\yad2-scanner\.env.op" -- "C:\Users\PC\Desktop\dev\yad2-scanner\.venv\Scripts\python.exe" "C:\Users\PC\Desktop\dev\yad2-scanner\scan.py" 2>> "C:\Users\PC\Desktop\dev\yad2-scanner\logs\scan.error.log""</Arguments>
       <WorkingDirectory>C:\Users\PC\Desktop\dev\yad2-scanner</WorkingDirectory>
     </Exec>
   </Actions>

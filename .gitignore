@@ -4,6 +4,7 @@ token.json
 credentials.json
 .sheet_id
 *.log
+logs/
 listings_backup.json
 listings_backup.json.synced
 __pycache__/

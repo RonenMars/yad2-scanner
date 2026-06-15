@@ -47,7 +47,9 @@ import filters
 
 TZ = ZoneInfo("Asia/Jerusalem")
 PROJECT_DIR = Path(__file__).resolve().parent
-LOG_PATH = PROJECT_DIR / "scan.log"
+LOGS_DIR = PROJECT_DIR / "logs"
+LOGS_DIR.mkdir(exist_ok=True)
+LOG_PATH = LOGS_DIR / "scan.log"
 
 log = logging.getLogger("yad2")
 
@@ -181,7 +183,7 @@ def _prune_old_logs() -> None:
     cutoff = datetime.now(TZ) - timedelta(hours=144)
 
     # Rotated scan.log backups.
-    for path in PROJECT_DIR.glob("scan.log.*"):
+    for path in LOGS_DIR.glob("scan.log.*"):
         try:
             mtime = datetime.fromtimestamp(path.stat().st_mtime, tz=TZ)
             if mtime < cutoff:
@@ -192,7 +194,7 @@ def _prune_old_logs() -> None:
 
     # Task Scheduler stderr captures — trim by line timestamps.
     for log_name in ("bot.error.log", "remind.error.log"):
-        log_path = PROJECT_DIR / log_name
+        log_path = LOGS_DIR / log_name
         if not log_path.exists():
             continue
         try:

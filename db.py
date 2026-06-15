@@ -37,6 +37,8 @@ log = logging.getLogger("yad2.db")
 
 PROJECT_DIR = Path(__file__).resolve().parent
 BACKUP_PATH = PROJECT_DIR / "listings_backup.json"
+LOGS_DIR = PROJECT_DIR / "logs"
+LOGS_DIR.mkdir(exist_ok=True)
 
 DDL = """
 CREATE TABLE IF NOT EXISTS listings (
@@ -791,7 +793,7 @@ class Store:
                     "ts": ts.isoformat(), "event_type": event_type,
                     "actor": actor, "listing_id": listing_id, "payload": payload,
                 }, ensure_ascii=False, default=str)
-                with (PROJECT_DIR / "audit_log.jsonl").open("a", encoding="utf-8") as f:
+                with (LOGS_DIR / "audit_log.jsonl").open("a", encoding="utf-8") as f:
                     f.write(line + "\n")
                 return
             with self.conn.cursor() as cur:
@@ -807,7 +809,7 @@ class Store:
                          listing_id: str | None = None,
                          limit: int = 50, since: str | None = None) -> list[dict]:
         if self.fallback:
-            jsonl_path = PROJECT_DIR / "audit_log.jsonl"
+            jsonl_path = LOGS_DIR / "audit_log.jsonl"
             if not jsonl_path.exists():
                 return []
             rows = []
