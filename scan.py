@@ -200,6 +200,18 @@ def _prune_old_logs() -> None:
         except Exception as e:  # noqa: BLE001
             log.debug("could not trim %s: %s", log_name, e)
 
+    # DB retention — best-effort, one round-trip per scan run.
+    try:
+        import db as _dbm
+        _s = _dbm.Store()
+        if not _s.fallback:
+            with _s.conn.cursor() as cur:
+                cur.execute("DELETE FROM app_log WHERE ts < NOW() - INTERVAL '14 days'")
+                cur.execute("DELETE FROM audit_log WHERE ts < NOW() - INTERVAL '90 days'")
+        _s.close()
+    except Exception as e:  # noqa: BLE001
+        log.debug("DB log pruning failed: %s", e)
+
 
 # --------------------------------------------------------------------------- #
 # Time / quiet hours
@@ -466,6 +478,7 @@ def run_human() -> int:
 def run_full(mode: str) -> int:
     """mode in {'normal','now','morning','summary'}."""
     # Lazy imports so --dry-run does not require DB/notifier/summarizer wiring.
+    import audit
     import db as dbm
     import notifier as notif
     import summarizer as summ
@@ -475,6 +488,8 @@ def run_full(mode: str) -> int:
     today = now.date()
 
     store = dbm.get_store()  # Neon + Sheets (both written), JSON fallback
+    from log_db import add_neon_log_handler
+    add_neon_log_handler(store)
     settings = {**SCAN_SETTINGS_DEFAULTS, **store.get_scan_settings()}
     url = _settings_url(settings)
     required = tuple(settings.get("required_features") or [])
@@ -521,11 +536,23 @@ def run_full(mode: str) -> int:
         log.warning("run blocked by Yad2")
         if not quiet:
             notif.send_block_alert()
+        audit.log_event(store, audit.SCRAPER_BLOCKED,
+                        {"url": url, "channel": result.channel})
+        audit.log_event(store, audit.SCAN_RUN, {
+            "mode": mode, "status": "blocked", "quiet": quiet,
+            "duration_s": round(time.monotonic() - t_start, 1),
+            "channel": result.channel,
+        })
         store.record_run("blocked", now, quiet)
         store.close()
         return 0
     if result.status == "error":
         log.error("scrape error: %s", result.error)
+        audit.log_event(store, audit.SCAN_RUN, {
+            "mode": mode, "status": "error", "quiet": quiet,
+            "duration_s": round(time.monotonic() - t_start, 1),
+            "error": str(result.error),
+        })
         store.record_run("error", now, quiet)
         store.close()
         return 1
@@ -591,6 +618,16 @@ def run_full(mode: str) -> int:
     if quiet:
         log.info("quiet hours — saved, suppressed")
         log.debug("total run elapsed: %.1fs", time.monotonic() - t_start)
+        audit.log_event(store, audit.SCAN_RUN, {
+            "mode": mode, "status": "ok-quiet", "quiet": True,
+            "duration_s": round(time.monotonic() - t_start, 1),
+            "pages_scraped": result.pages_scraped,
+            "total_reported": result.total_reported,
+            "listings_seen": len(result.listings),
+            "new_matched": len(matched),
+            "newly_removed": len(newly_removed),
+            "channel": result.channel,
+        })
         store.record_run("ok-quiet", now, quiet)
         store.close()
         return 0
@@ -615,6 +652,18 @@ def run_full(mode: str) -> int:
     if mode != "morning" and is_summary_time(now):
         summ.send_summary(store, notif, now, force=False)
 
+    audit.log_event(store, audit.SCAN_RUN, {
+        "mode": mode, "status": "ok", "quiet": quiet,
+        "duration_s": round(time.monotonic() - t_start, 1),
+        "pages_scraped": result.pages_scraped,
+        "total_reported": result.total_reported,
+        "listings_seen": len(result.listings),
+        "new_matched": len(matched),
+        "newly_removed": len(newly_removed),
+        "notified_new": n_new, "notified_removed": n_removed,
+        "notified_reopened": n_reopened, "notified_price": n_price,
+        "channel": result.channel,
+    })
     store.record_run("ok", now, quiet)
     store.close()
     log.debug("total run elapsed: %.1fs", time.monotonic() - t_start)

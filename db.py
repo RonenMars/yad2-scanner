@@ -26,6 +26,7 @@ import logging
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
+
 try:
     import psycopg2
     import psycopg2.extras
@@ -102,6 +103,29 @@ CREATE TABLE IF NOT EXISTS scan_settings (
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 INSERT INTO scan_settings (id) VALUES (1) ON CONFLICT DO NOTHING;
+CREATE TABLE IF NOT EXISTS audit_log (
+  id         BIGSERIAL PRIMARY KEY,
+  ts         TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  event_type TEXT NOT NULL,
+  actor      TEXT NOT NULL DEFAULT 'scanner',
+  listing_id TEXT,
+  payload    JSONB NOT NULL DEFAULT '{}'
+);
+CREATE INDEX IF NOT EXISTS audit_log_ts_idx        ON audit_log (ts DESC);
+CREATE INDEX IF NOT EXISTS audit_log_event_type_idx ON audit_log (event_type);
+CREATE INDEX IF NOT EXISTS audit_log_listing_id_idx ON audit_log (listing_id) WHERE listing_id IS NOT NULL;
+CREATE TABLE IF NOT EXISTS app_log (
+  id       BIGSERIAL PRIMARY KEY,
+  ts       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  run_id   TEXT,
+  level    TEXT NOT NULL,
+  logger   TEXT NOT NULL,
+  message  TEXT NOT NULL,
+  payload  JSONB NOT NULL DEFAULT '{}'
+);
+CREATE INDEX IF NOT EXISTS app_log_ts_idx     ON app_log (ts DESC);
+CREATE INDEX IF NOT EXISTS app_log_run_id_idx ON app_log (run_id) WHERE run_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS app_log_level_idx  ON app_log (level);
 """
 
 LISTING_COLS = ["listing_id", "address", "neighborhood", "city", "price",
@@ -159,6 +183,7 @@ class Store:
             self.backup = {"listings": {}, "seen": {}, "daily_summaries": {},
                            "state": {}, "notification_settings": {},
                            "scan_settings": {}}
+        self.insert_audit_event("db.fallback", "scanner", None, {"reason": "db_unavailable"})
 
     def _save_backup(self):
         BACKUP_PATH.write_text(
@@ -343,18 +368,23 @@ class Store:
         }
         if self.fallback:
             self.backup["listings"][x["listing_id"]] = row
-            return
-        with self.conn.cursor() as cur:
-            cur.execute(
-                "INSERT INTO listings (listing_id,address,neighborhood,city,price,"
-                "rooms,sqm,floor,property_type,elevator,phone,map_url,features,listing_url,"
-                "thumbnail_url,date_found,notified_at,last_seen,price_history) VALUES "
-                "(%(listing_id)s,%(address)s,%(neighborhood)s,%(city)s,%(price)s,"
-                "%(rooms)s,%(sqm)s,%(floor)s,%(property_type)s,%(elevator)s,%(phone)s,"
-                "%(map_url)s,%(features)s,"
-                "%(listing_url)s,%(thumbnail_url)s,%(date_found)s,%(notified_at)s,"
-                "NOW(),%(price_history)s) ON CONFLICT (listing_id) DO NOTHING",
-                self._row_for_sql(row))
+        else:
+            with self.conn.cursor() as cur:
+                cur.execute(
+                    "INSERT INTO listings (listing_id,address,neighborhood,city,price,"
+                    "rooms,sqm,floor,property_type,elevator,phone,map_url,features,listing_url,"
+                    "thumbnail_url,date_found,notified_at,last_seen,price_history) VALUES "
+                    "(%(listing_id)s,%(address)s,%(neighborhood)s,%(city)s,%(price)s,"
+                    "%(rooms)s,%(sqm)s,%(floor)s,%(property_type)s,%(elevator)s,%(phone)s,"
+                    "%(map_url)s,%(features)s,"
+                    "%(listing_url)s,%(thumbnail_url)s,%(date_found)s,%(notified_at)s,"
+                    "NOW(),%(price_history)s) ON CONFLICT (listing_id) DO NOTHING",
+                    self._row_for_sql(row))
+        self.insert_audit_event("listing.new", "scanner", x["listing_id"], {
+            "price": x.get("price"), "address": x.get("address"),
+            "neighborhood": x.get("neighborhood"), "city": x.get("city"),
+            "rooms": x.get("rooms"), "sqm": x.get("sqm"), "floor": x.get("floor"),
+        })
 
     def _update_existing(self, x: dict, today: date):
         lid = x["listing_id"]
@@ -371,23 +401,29 @@ class Store:
                 row["reopened_at"] = datetime.now(timezone.utc).isoformat()
                 row["removed_at"] = None
                 row["removal_notified_at"] = None
+                self.insert_audit_event("listing.reopened", "scanner", lid,
+                                        {"price": x.get("price"), "address": row.get("address")})
             if new_price and new_price != row.get("price"):
                 ph = row.get("price_history") or []
                 ph.append({"date": str(today), "price": new_price})
                 row["price_history"] = ph
+                old_price = row.get("price")
                 row["price"] = new_price
                 if not was_removed and was_notified:
                     row["price_changed_at"] = datetime.now(timezone.utc).isoformat()
                     row["price_change_notified_at"] = None
+                    self.insert_audit_event("listing.price_changed", "scanner", lid,
+                                            {"old_price": old_price, "new_price": new_price,
+                                             "address": row.get("address")})
             return
         with self.conn.cursor() as cur:
             cur.execute(
-                "SELECT price, price_history, removed_at, notified_at "
+                "SELECT price, price_history, removed_at, notified_at, address "
                 "FROM listings WHERE listing_id=%s", (lid,))
             cur_row = cur.fetchone()
             if not cur_row:
                 return
-            old_price, ph, removed_at, notified_at = cur_row
+            old_price, ph, removed_at, notified_at, address = cur_row
             was_removed = removed_at is not None
             was_notified = notified_at is not None
             price_changed = bool(new_price and new_price != old_price)
@@ -396,12 +432,17 @@ class Store:
             if was_removed:
                 set_parts += ["reopened_at=NOW()", "removed_at=NULL",
                                "removal_notified_at=NULL"]
+                self.insert_audit_event("listing.reopened", "scanner", lid,
+                                        {"price": new_price or old_price, "address": address})
             if price_changed:
                 new_ph = (ph or []) + [{"date": str(today), "price": new_price}]
                 set_parts += ["price=%s", "price_history=%s"]
                 params += [new_price, json.dumps(new_ph, ensure_ascii=False)]
                 if not was_removed and was_notified:
                     set_parts += ["price_changed_at=NOW()", "price_change_notified_at=NULL"]
+                    self.insert_audit_event("listing.price_changed", "scanner", lid,
+                                            {"old_price": old_price, "new_price": new_price,
+                                             "address": address})
             params.append(lid)
             cur.execute(
                 f"UPDATE listings SET {', '.join(set_parts)} WHERE listing_id=%s",
@@ -450,6 +491,10 @@ class Store:
             if marked:
                 self._save_backup()
             log.debug("mark_removed_if_absent (fallback): marked %d listings", len(marked))
+            for r in marked:
+                self.insert_audit_event("listing.removed", "scanner", r["listing_id"],
+                                        {"price": r.get("price"), "address": r.get("address"),
+                                         "neighborhood": r.get("neighborhood")})
             return marked
         with self.conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             cur.execute(
@@ -462,6 +507,10 @@ class Store:
                 {"ids": list(scraped_ids), "minutes": interval_minutes * 3})
             rows = [dict(r) for r in cur.fetchall()]
             log.debug("mark_removed_if_absent (neon): marked %d listings", len(rows))
+            for r in rows:
+                self.insert_audit_event("listing.removed", "scanner", r["listing_id"],
+                                        {"price": r.get("price"), "address": r.get("address"),
+                                         "neighborhood": r.get("neighborhood")})
             return rows
 
     def get_removed_unnotified(self) -> list:
@@ -728,6 +777,121 @@ class Store:
                  "required_features": json.dumps(
                      settings.get("required_features") or [], ensure_ascii=False)})
 
+    # ------------------------------------------------------------------ #
+    # audit_log
+    # ------------------------------------------------------------------ #
+    def insert_audit_event(self, event_type: str, actor: str,
+                           listing_id: str | None, payload: dict,
+                           ts: datetime | None = None) -> None:
+        """Append one audit event. Never raises — failures are swallowed silently."""
+        try:
+            ts = ts or datetime.now(timezone.utc)
+            if self.fallback:
+                line = json.dumps({
+                    "ts": ts.isoformat(), "event_type": event_type,
+                    "actor": actor, "listing_id": listing_id, "payload": payload,
+                }, ensure_ascii=False, default=str)
+                with (PROJECT_DIR / "audit_log.jsonl").open("a", encoding="utf-8") as f:
+                    f.write(line + "\n")
+                return
+            with self.conn.cursor() as cur:
+                cur.execute(
+                    "INSERT INTO audit_log (ts, event_type, actor, listing_id, payload) "
+                    "VALUES (%s, %s, %s, %s, %s)",
+                    (ts, event_type, actor, listing_id,
+                     json.dumps(payload, ensure_ascii=False, default=str)))
+        except Exception as e:  # noqa: BLE001
+            log.debug("insert_audit_event failed silently: %s %s", event_type, e)
+
+    def get_audit_events(self, event_type: str | None = None,
+                         listing_id: str | None = None,
+                         limit: int = 50, since: str | None = None) -> list[dict]:
+        if self.fallback:
+            jsonl_path = PROJECT_DIR / "audit_log.jsonl"
+            if not jsonl_path.exists():
+                return []
+            rows = []
+            try:
+                for line in jsonl_path.read_text(encoding="utf-8").splitlines():
+                    try:
+                        row = json.loads(line)
+                    except Exception:  # noqa: BLE001
+                        continue
+                    if event_type and row.get("event_type") != event_type:
+                        continue
+                    if listing_id and row.get("listing_id") != listing_id:
+                        continue
+                    if since and row.get("ts", "") < since:
+                        continue
+                    rows.append(row)
+            except Exception:  # noqa: BLE001
+                return []
+            return sorted(rows, key=lambda r: r.get("ts", ""), reverse=True)[:limit]
+        clauses: list[str] = []
+        params: list = []
+        if event_type:
+            clauses.append("event_type = %s")
+            params.append(event_type)
+        if listing_id:
+            clauses.append("listing_id = %s")
+            params.append(listing_id)
+        if since:
+            clauses.append("ts >= %s")
+            params.append(since)
+        where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
+        params.append(limit)
+        with self.conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute(
+                f"SELECT id, ts, event_type, actor, listing_id, payload "
+                f"FROM audit_log {where} ORDER BY ts DESC LIMIT %s",
+                params)
+            return [dict(r) for r in cur.fetchall()]
+
+    # ------------------------------------------------------------------ #
+    # app_log (Python log records shipped to Neon)
+    # ------------------------------------------------------------------ #
+    def insert_log_batch(self, rows: list[dict]) -> None:
+        """Bulk-insert log records into app_log. Silent on error; skipped in fallback."""
+        if self.fallback or not rows:
+            return
+        try:
+            with self.conn.cursor() as cur:
+                cur.executemany(
+                    "INSERT INTO app_log (ts, run_id, level, logger, message, payload) "
+                    "VALUES (%(ts)s, %(run_id)s, %(level)s, %(logger)s, %(message)s, %(payload)s)",
+                    [{**r, "payload": json.dumps(r.get("payload") or {}, ensure_ascii=False, default=str)}
+                     for r in rows])
+        except Exception as e:  # noqa: BLE001
+            log.debug("insert_log_batch failed: %s", e)
+
+    def get_log_records(self, level: str | None = None, run_id: str | None = None,
+                        logger_name: str | None = None,
+                        limit: int = 100, since: str | None = None) -> list[dict]:
+        if self.fallback:
+            return []
+        clauses: list[str] = []
+        params: list = []
+        if level:
+            clauses.append("level = %s")
+            params.append(level)
+        if run_id:
+            clauses.append("run_id = %s")
+            params.append(run_id)
+        if logger_name:
+            clauses.append("logger = %s")
+            params.append(logger_name)
+        if since:
+            clauses.append("ts >= %s")
+            params.append(since)
+        where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
+        params.append(min(limit, 500))
+        with self.conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute(
+                f"SELECT id, ts, run_id, level, logger, message, payload "
+                f"FROM app_log {where} ORDER BY ts DESC LIMIT %s",
+                params)
+            return [dict(r) for r in cur.fetchall()]
+
     def close(self):
         if self.conn:
             try:
@@ -867,6 +1031,25 @@ class MultiStore:
 
     def save_scan_settings(self, settings):
         self.base.save_scan_settings(settings)
+
+    # audit_log — base only (not mirrored to Sheets)
+    def insert_audit_event(self, event_type, actor, listing_id, payload, ts=None):
+        self.base.insert_audit_event(event_type, actor, listing_id, payload, ts)
+
+    def get_audit_events(self, event_type=None, listing_id=None,
+                         limit=50, since=None) -> list[dict]:
+        return self.base.get_audit_events(
+            event_type=event_type, listing_id=listing_id, limit=limit, since=since)
+
+    # app_log — base only (not mirrored to Sheets)
+    def insert_log_batch(self, rows):
+        self.base.insert_log_batch(rows)
+
+    def get_log_records(self, level=None, run_id=None, logger_name=None,
+                        limit=100, since=None) -> list[dict]:
+        return self.base.get_log_records(
+            level=level, run_id=run_id, logger_name=logger_name,
+            limit=limit, since=since)
 
     def close(self):
         for w in self.writers:

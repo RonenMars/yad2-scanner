@@ -27,6 +27,7 @@ from fastapi import FastAPI, HTTPException, Header, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
+import audit
 import bot
 import bot_utils
 import db as _db
@@ -104,12 +105,42 @@ async def update_settings(chat_id: str, body: SettingsUpdate):
             status_code=422,
             detail=f"Invalid schedule_preset. Valid values: {sorted(bot_utils.VALID_PRESETS)}"
         )
-    updated = _get_store().upsert_notification_settings(
+    store = _get_store()
+    old = store.get_notification_settings(chat_id)
+    updated = store.upsert_notification_settings(
         chat_id,
         muted=body.muted,
         schedule_preset=body.schedule_preset,
     )
+    audit.log_event(store, audit.SETTINGS_NOTIFICATION_UPDATED,
+                    {"chat_id": chat_id, "old": old, "new": updated},
+                    actor="api")
     return updated
+
+
+@app.get("/api/audit")
+async def list_audit(
+    event_type: Optional[str] = None,
+    listing_id: Optional[str] = None,
+    limit: int = 50,
+    since: Optional[str] = None,
+):
+    return _get_store().get_audit_events(
+        event_type=event_type, listing_id=listing_id,
+        limit=min(limit, 200), since=since)
+
+
+@app.get("/api/logs")
+async def list_logs(
+    level: Optional[str] = None,
+    run_id: Optional[str] = None,
+    logger_name: Optional[str] = None,
+    limit: int = 100,
+    since: Optional[str] = None,
+):
+    return _get_store().get_log_records(
+        level=level, run_id=run_id, logger_name=logger_name,
+        limit=min(limit, 500), since=since)
 
 
 @app.post("/webhook/telegram")
