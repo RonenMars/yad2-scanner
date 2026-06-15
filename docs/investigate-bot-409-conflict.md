@@ -15,3 +15,5 @@ A 409 from Telegram's long-polling means two bot instances are calling `getUpdat
 5. Look at `bot.py`'s `__main__` crash/restart logic — if the Task Scheduler restarts the task on failure before the previous process exits, you'd get two instances
 
 The project root is `C:\Users\PC\Desktop\dev\yad2-scanner`. Python venv: `.\.venv\Scripts\python.exe`. Read `CLAUDE.md` and `bot.py` before investigating.
+
+Once the issue is identified and fixed, delete this file and commit the deletion.
