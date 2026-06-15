@@ -23,6 +23,7 @@ from email.mime.text import MIMEText
 
 import httpx
 
+import audit
 import bot_utils
 
 log = logging.getLogger("yad2.notifier")
@@ -383,6 +384,10 @@ def flush_unnotified(store, now: datetime, morning: bool = False,
 
     store.mark_notified([x["listing_id"] for x in eligible], now)
     log.info("marked %s listings notified", count)
+    audit.log_event(store, audit.NOTIFICATION_SENT,
+                    {"type": "new", "count": count,
+                     "listing_ids": [x["listing_id"] for x in eligible]},
+                    actor="notifier")
     return count
 
 
@@ -462,6 +467,10 @@ def flush_removed(store, now: datetime) -> int:
     gmail_send(f"🗑️ {count} מודעות הוסרו", _removed_batch_html(removed))
     store.mark_removal_notified([x["listing_id"] for x in removed], now)
     log.info("marked %s removal alerts notified", count)
+    audit.log_event(store, audit.NOTIFICATION_SENT,
+                    {"type": "removed", "count": count,
+                     "listing_ids": [x["listing_id"] for x in removed]},
+                    actor="notifier")
     return count
 
 
@@ -496,6 +505,10 @@ def flush_reopened(store, now: datetime) -> int:
         f"</div>")
     store.mark_reopened_notified([x["listing_id"] for x in reopened], now)
     log.info("marked %s relisted alerts notified", count)
+    audit.log_event(store, audit.NOTIFICATION_SENT,
+                    {"type": "reopened", "count": count,
+                     "listing_ids": [x["listing_id"] for x in reopened]},
+                    actor="notifier")
     return count
 
 
@@ -534,6 +547,10 @@ def flush_price_changes(store, now: datetime) -> int:
         f"</div>")
     store.mark_price_change_notified([x["listing_id"] for x in changed], now)
     log.info("marked %s price-change alerts notified", count)
+    audit.log_event(store, audit.NOTIFICATION_SENT,
+                    {"type": "price_change", "count": count,
+                     "listing_ids": [x["listing_id"] for x in changed]},
+                    actor="notifier")
     return count
 
 

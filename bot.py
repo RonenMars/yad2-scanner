@@ -22,6 +22,7 @@ from datetime import datetime
 
 import httpx
 
+import audit
 import bot_utils
 from notifier import TG_API, _tg_token, _tg_chats
 
@@ -177,7 +178,11 @@ def _handle_callback(chat_id: str, msg_id: int, cq_id: str,
 
     elif parts[0] == "mute" and len(parts) >= 2 and parts[1] == "toggle":
         current = store.get_notification_settings(chat_id)
-        store.upsert_notification_settings(chat_id, muted=not current.get("muted", False))
+        new_muted = not current.get("muted", False)
+        updated = store.upsert_notification_settings(chat_id, muted=new_muted)
+        audit.log_event(store, audit.SETTINGS_NOTIFICATION_UPDATED,
+                        {"chat_id": chat_id, "old": current, "new": updated},
+                        actor="bot")
         _edit_main_menu(chat_id, msg_id, store)
 
     elif parts[0] == "schedule" and len(parts) >= 2:
@@ -186,7 +191,11 @@ def _handle_callback(chat_id: str, msg_id: int, cq_id: str,
         elif parts[1] == "set" and len(parts) >= 3:
             preset = parts[2]
             if preset in bot_utils.VALID_PRESETS:
-                store.upsert_notification_settings(chat_id, schedule_preset=preset)
+                current = store.get_notification_settings(chat_id)
+                updated = store.upsert_notification_settings(chat_id, schedule_preset=preset)
+                audit.log_event(store, audit.SETTINGS_NOTIFICATION_UPDATED,
+                                {"chat_id": chat_id, "old": current, "new": updated},
+                                actor="bot")
             _edit_main_menu(chat_id, msg_id, store)
 
     # Always acknowledge the callback to dismiss the loading spinner
@@ -278,7 +287,9 @@ if __name__ == "__main__":
     )
 
     import db as _db
+    from log_db import add_neon_log_handler
     _store = _db.get_store()
+    add_neon_log_handler(_store)
 
     setup_menu_button()
     start_polling(_store)
