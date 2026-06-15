@@ -56,7 +56,7 @@ export function ListingGallery({ images, address, thumbnailUrl }: ListingGallery
       </div>
 
       {allImages.length > 1 ? (
-        <div className="flex gap-1.5 overflow-x-auto pb-1">
+        <div className="flex gap-1.5 overflow-x-auto [&::-webkit-scrollbar]:hidden" style={{ scrollbarWidth: "none" }}>
           {allImages.map((url, i) => (
             <button
               className={`relative h-14 w-20 flex-none overflow-hidden rounded border-2 transition-colors ${

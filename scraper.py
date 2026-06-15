@@ -551,16 +551,17 @@ _JS_DETAIL = r"""
   const bd = document.querySelector("[data-testid='building-details']");
   const bdText = bd ? bd.innerText.trim() : '';
 
-  // Gallery images: collect all <img> srcs that look like real property photos.
-  // Yad2 CDN domains: up-images.yad2.co.il, yad2-prod.imgix.net, nadlan-images.yad2.co.il.
-  // We filter by URL substring and skip tiny icons (data: URIs, svg, small path tokens).
+  // Gallery images: scoped to section[data-testid='item-gallery-section'] so we
+  // only pick up the listing's own photos and not agency/recommended-listings images
+  // elsewhere on the page (validated 2026-06-15 — that section holds exactly the
+  // main gallery grid).
   const seen = new Set();
   const images = [];
-  const YAD2_IMG = /yad2|imgix|nadlan/i;
-  document.querySelectorAll('img').forEach(img => {
+  const gallerySec = document.querySelector("section[data-testid='item-gallery-section']");
+  (gallerySec ? gallerySec.querySelectorAll('img') : []).forEach(img => {
     for (const attr of ['src', 'data-src', 'data-lazy-src']) {
       const url = img.getAttribute(attr);
-      if (!url || url.startsWith('data:') || !YAD2_IMG.test(url)) continue;
+      if (!url || url.startsWith('data:')) continue;
       if (url.includes('.svg')) continue;
       if (seen.has(url)) continue;
       seen.add(url);

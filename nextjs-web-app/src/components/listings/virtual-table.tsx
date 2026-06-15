@@ -85,12 +85,19 @@ declare module "@tanstack/react-table" {
 	}
 }
 
-const ROW_HEIGHT = 52;
+const ROW_HEIGHT = 56;
 const col = createColumnHelper<Listing>();
+
+function galleryThumb(images: string[]): string | null {
+	const url = images[0];
+	if (!url) return null;
+	const sep = url.includes("?") ? "&" : "?";
+	return `${url}${sep}w=120&h=90&fit=crop&auto=format`;
+}
 
 // Columns defined right-to-left (first = rightmost under dir="rtl").
 // enableSorting: true only for columns that match a server SortField.
- 
+
 const COLUMNS: ColumnDef<Listing, any>[] = [
 	col.accessor("propertyType", {
 		id: "propertyType",
@@ -225,6 +232,24 @@ const COLUMNS: ColumnDef<Listing, any>[] = [
 		enableSorting: false,
 		cell: (info) => info.getValue() ?? "—",
 	}),
+	col.accessor("images", {
+		id: "thumbnail",
+		header: "",
+		size: 72,
+		enableSorting: false,
+		meta: { align: "center" },
+		cell: (info) => {
+			const thumb = galleryThumb(info.getValue() as string[]);
+			if (!thumb) return null;
+			return (
+				<img
+					alt=""
+					className="h-9 w-16 rounded object-cover"
+					src={thumb}
+				/>
+			);
+		},
+	}),
 ];
 
 // ─── Container width tracking ────────────────────────────────────────────────
@@ -249,6 +274,7 @@ function useContainerWidth(ref: RefObject<HTMLElement | null>): number {
 // When "comment" fits (~740px+), row click navigates to the listing page;
 // otherwise it expands an accordion like on mobile.
 const PRIORITY_COLS = [
+	{ id: "thumbnail", size: 72 },
 	{ id: "rooms", size: 70 },
 	{ id: "neighborhood", size: 120 },
 	{ id: "mamad", size: 60 },
@@ -307,6 +333,11 @@ const ExpandedRow = ({
 	const hasComments = listing.comments.length > 0;
 	const followUp = listing.followUpAt;
 
+	const firstImage = listing.images[0] ?? null;
+	const expandedThumb = firstImage
+		? `${firstImage}${firstImage.includes("?") ? "&" : "?"}w=640&h=360&fit=crop&auto=format`
+		: null;
+
 	return (
 		<div
 			className="border-t border-border bg-surface-raised/70 px-3 py-2.5"
@@ -314,6 +345,14 @@ const ExpandedRow = ({
 			onClick={(e) => e.stopPropagation()}
 			onKeyDown={(e) => e.stopPropagation()}
 		>
+			{/* Thumbnail */}
+			{expandedThumb ? (
+				<img
+					alt=""
+					className="mb-2 h-28 w-full rounded object-cover"
+					src={expandedThumb}
+				/>
+			) : null}
 			{/* Facts row */}
 			<div className="flex items-center gap-x-3 text-xs text-muted">
 				{facts.map((f) => (
