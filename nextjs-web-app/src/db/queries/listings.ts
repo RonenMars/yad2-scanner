@@ -96,14 +96,20 @@ function hydrateNotifications(m: ListingUserMetaRecord | null): Notification[] {
   return (m?.notifications as Notification[] | undefined) ?? [];
 }
 
+function parseImages(raw: unknown): string[] {
+  const arr = typeof raw === "string" ? safeJson(raw) : raw;
+  return Array.isArray(arr) ? arr.filter((x): x is string => typeof x === "string") : [];
+}
+
 function toListing(row: JoinedRow): Listing {
   const { listings: l, listing_user_meta: m } = row;
   const features = parseFeatures(l.features);
-  const { features: _f, priceHistory: _p, ...rest } = l;
+  const { features: _f, priceHistory: _p, images: _i, ...rest } = l;
   return {
     ...rest,
     features,
     priceHistory: parsePriceHistory(l.priceHistory),
+    images: parseImages(l.images),
     amenities: featureFlags(features),
     hasMamad: hasFeature(features, MAMAD_SYNONYMS),
     // Web-owned tracking meta (absent row → defaults).

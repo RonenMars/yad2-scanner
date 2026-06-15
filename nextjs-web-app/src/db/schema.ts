@@ -17,6 +17,7 @@ export const listings = pgTable("listings", {
 	phone: text(),
 	mapUrl: text("map_url"),
 	features: jsonb(),
+	images: jsonb(),
 	listingUrl: text("listing_url"),
 	thumbnailUrl: text("thumbnail_url"),
 	dateFound: date("date_found"),

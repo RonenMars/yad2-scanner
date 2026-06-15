@@ -550,7 +550,26 @@ _JS_DETAIL = r"""
   const description = d ? d.innerText.trim() : '';
   const bd = document.querySelector("[data-testid='building-details']");
   const bdText = bd ? bd.innerText.trim() : '';
-  return { grid, md, description, title: document.title, bdText };
+
+  // Gallery images: collect all <img> srcs that look like real property photos.
+  // Yad2 CDN domains: up-images.yad2.co.il, yad2-prod.imgix.net, nadlan-images.yad2.co.il.
+  // We filter by URL substring and skip tiny icons (data: URIs, svg, small path tokens).
+  const seen = new Set();
+  const images = [];
+  const YAD2_IMG = /yad2|imgix|nadlan/i;
+  document.querySelectorAll('img').forEach(img => {
+    for (const attr of ['src', 'data-src', 'data-lazy-src']) {
+      const url = img.getAttribute(attr);
+      if (!url || url.startsWith('data:') || !YAD2_IMG.test(url)) continue;
+      if (url.includes('.svg')) continue;
+      if (seen.has(url)) continue;
+      seen.add(url);
+      images.push(url);
+      break;
+    }
+  });
+
+  return { grid, md, description, title: document.title, bdText, images };
 }
 """
 
@@ -764,6 +783,7 @@ def _scrape_detail(ctx, listing: dict) -> bool:
                   list((data.get("md") or {}).keys()), len(data.get("description") or ""))
         listing["features"] = _derive_features(
             data["grid"], data["md"], data["description"])
+        listing["images"] = data.get("images") or []
         listing["_detail_scraped"] = True
 
         # Enrich list-level fields from the cleaner detail page when missing.
