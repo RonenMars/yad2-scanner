@@ -34,6 +34,11 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from pythonjsonlogger import jsonlogger
+try:
+    import seqlog
+    _SEQLOG_AVAILABLE = True
+except ImportError:
+    _SEQLOG_AVAILABLE = False
 
 from dotenv import load_dotenv
 
@@ -97,6 +102,22 @@ def setup_logging() -> None:
     root.handlers.clear()
     root.addHandler(fh)
     root.addHandler(sh)
+
+    # Optional real-time Seq handler — silently skipped if Seq is not running.
+    seq_url = os.environ.get("SEQ_URL", "http://localhost:5341")
+    if _SEQLOG_AVAILABLE:
+        try:
+            seq_handler = seqlog.SeqLogHandler(
+                server_url=seq_url,
+                batch_size=10,
+                auto_flush_timeout=2,
+            )
+            seq_handler.setLevel(logging.DEBUG)
+            seq_handler.addFilter(_ctx)
+            root.addHandler(seq_handler)
+        except Exception:  # noqa: BLE001
+            pass
+
     root.propagate = False
     # Child loggers propagate to yad2 by default — no need to add handlers there.
     # Ensure DEBUG is not blocked at the child level.
