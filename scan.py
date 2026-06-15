@@ -54,6 +54,29 @@ LOG_PATH = LOGS_DIR / "scan.log"
 log = logging.getLogger("yad2")
 
 
+def _install_excepthook() -> None:
+    """Route uncaught exceptions through the yad2 logger so they land in app_log."""
+    _orig = sys.excepthook
+
+    def _hook(exc_type, exc_value, exc_tb):
+        if issubclass(exc_type, KeyboardInterrupt):
+            _orig(exc_type, exc_value, exc_tb)
+            return
+        log.critical("uncaught exception", exc_info=(exc_type, exc_value, exc_tb))
+        # Flush NeonLogHandler so the record reaches Neon before the process exits.
+        for h in logging.getLogger("yad2").handlers:
+            try:
+                h.close()
+            except Exception:  # noqa: BLE001
+                pass
+        _orig(exc_type, exc_value, exc_tb)
+
+    sys.excepthook = _hook
+
+
+_install_excepthook()
+
+
 # --------------------------------------------------------------------------- #
 # Logging
 # --------------------------------------------------------------------------- #
@@ -135,6 +158,30 @@ def setup_logging() -> None:
 # --------------------------------------------------------------------------- #
 # Log maintenance — prune files older than 144 h once per run
 # --------------------------------------------------------------------------- #
+def _drain_error_log_to_db(path: Path, store) -> None:
+    """Ship lines from a stderr capture file to app_log, then truncate it."""
+    if not path.exists():
+        return
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace").strip()
+        if not text:
+            return
+        from datetime import timezone as _tz
+        now = datetime.now(_tz.utc)
+        rows = [
+            {"ts": now, "run_id": None, "level": "CRITICAL",
+             "logger": f"yad2.stderr.{path.stem}", "message": line, "payload": {}}
+            for line in text.splitlines()
+            if line.strip()
+        ]
+        if rows:
+            store.insert_log_batch(rows)
+        path.write_text("", encoding="utf-8")
+        log.debug("drained %d lines from %s to app_log", len(rows), path.name)
+    except Exception as e:  # noqa: BLE001
+        log.debug("could not drain %s: %s", path.name, e)
+
+
 def _trim_log_by_age(path: Path, cutoff: datetime) -> None:
     """Remove lines from `path` whose leading timestamp is older than `cutoff`.
     Lines that lack a parseable timestamp (stack-trace continuations, etc.) are
@@ -202,7 +249,7 @@ def _prune_old_logs() -> None:
         except Exception as e:  # noqa: BLE001
             log.debug("could not trim %s: %s", log_name, e)
 
-    # DB retention — best-effort, one round-trip per scan run.
+    # DB retention + stderr drain — best-effort, one round-trip per scan run.
     try:
         import db as _dbm
         _s = _dbm.Store()
@@ -210,6 +257,8 @@ def _prune_old_logs() -> None:
             with _s.conn.cursor() as cur:
                 cur.execute("DELETE FROM app_log WHERE ts < NOW() - INTERVAL '14 days'")
                 cur.execute("DELETE FROM audit_log WHERE ts < NOW() - INTERVAL '90 days'")
+            for _err_log in ("scan.error.log", "bot.error.log", "remind.error.log"):
+                _drain_error_log_to_db(LOGS_DIR / _err_log, _s)
         _s.close()
     except Exception as e:  # noqa: BLE001
         log.debug("DB log pruning failed: %s", e)

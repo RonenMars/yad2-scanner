@@ -286,10 +286,23 @@ if __name__ == "__main__":
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
 
+    import sys as _sys
     import db as _db
     from log_db import add_neon_log_handler
     _store = _db.get_store()
     add_neon_log_handler(_store)
+
+    def _excepthook(exc_type, exc_value, exc_tb):
+        if not issubclass(exc_type, KeyboardInterrupt):
+            log.critical("uncaught exception", exc_info=(exc_type, exc_value, exc_tb))
+            for _h in _logging.getLogger("yad2").handlers:
+                try:
+                    _h.close()
+                except Exception:  # noqa: BLE001
+                    pass
+        _sys.__excepthook__(exc_type, exc_value, exc_tb)
+
+    _sys.excepthook = _excepthook
 
     setup_menu_button()
     start_polling(_store)
