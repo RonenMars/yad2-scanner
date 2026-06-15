@@ -42,7 +42,7 @@ if ($LASTEXITCODE -eq 0) {
     Write-Host "`n$TaskName installed successfully." -ForegroundColor Green
     Write-Host "Starting it now ..."
     schtasks /Run /TN $TaskName
-    Write-Host "Done. Check bot.error.log if anything looks wrong." -ForegroundColor Green
+    Write-Host "Done. Check logs\bot.error.log if anything looks wrong." -ForegroundColor Green
 } else {
     Write-Error "schtasks import failed (exit $LASTEXITCODE)"
 }

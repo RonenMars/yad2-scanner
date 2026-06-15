@@ -301,4 +301,4 @@ Write-Host "Task '$TaskName' installed."
 Write-Host "Next scheduled runs:"
 Write-Host "  schtasks /Query /TN '$TaskName' /FO LIST /V" -ForegroundColor Yellow
 Write-Host "Watch logs:"
-Write-Host "  Get-Content '$ProjectDir\scan.log' -Wait -Tail 20" -ForegroundColor Yellow
+Write-Host "  Get-Content '$ProjectDir\logs\scan.log' -Wait -Tail 20" -ForegroundColor Yellow
