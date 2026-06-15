@@ -77,6 +77,17 @@ def _install_excepthook() -> None:
 _install_excepthook()
 
 
+def _flush_and_close(store) -> None:
+    """Flush NeonLogHandler buffer to Neon, then close the store connection."""
+    from log_db import NeonLogHandler
+    root = logging.getLogger("yad2")
+    for h in list(root.handlers):
+        if isinstance(h, NeonLogHandler):
+            h.close()
+            root.removeHandler(h)
+    store.close()
+
+
 # --------------------------------------------------------------------------- #
 # Logging
 # --------------------------------------------------------------------------- #
@@ -341,7 +352,7 @@ def _load_settings() -> dict:
     try:
         store = dbm.Store()
         settings = store.get_scan_settings()
-        store.close()
+        _flush_and_close(store)
         return {**SCAN_SETTINGS_DEFAULTS, **settings}
     except Exception as e:  # noqa: BLE001
         log.warning("could not load scan_settings from DB: %s", e)
@@ -566,7 +577,7 @@ def run_full(mode: str) -> int:
     if mode == "summary":
         summ.send_summary(store, notif, now, force=True)
         store.record_run("summary", now, quiet)
-        store.close()
+        _flush_and_close(store)
         return 0
 
     # ---- scrape (all modes except summary) ----
@@ -595,7 +606,7 @@ def run_full(mode: str) -> int:
             "channel": result.channel,
         })
         store.record_run("blocked", now, quiet)
-        store.close()
+        _flush_and_close(store)
         return 0
     if result.status == "error":
         log.error("scrape error: %s", result.error)
@@ -605,7 +616,7 @@ def run_full(mode: str) -> int:
             "error": str(result.error),
         })
         store.record_run("error", now, quiet)
-        store.close()
+        _flush_and_close(store)
         return 1
 
     # ---- filter + persist ----
@@ -680,7 +691,7 @@ def run_full(mode: str) -> int:
             "channel": result.channel,
         })
         store.record_run("ok-quiet", now, quiet)
-        store.close()
+        _flush_and_close(store)
         return 0
 
     # ---- notify (morning forces a consolidated batch) ----
@@ -716,7 +727,7 @@ def run_full(mode: str) -> int:
         "channel": result.channel,
     })
     store.record_run("ok", now, quiet)
-    store.close()
+    _flush_and_close(store)
     log.debug("total run elapsed: %.1fs", time.monotonic() - t_start)
     return 0
 
