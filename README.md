@@ -301,6 +301,67 @@ Use `logs.py` to query either log table from the terminal — see [Helper script
 
 ---
 
+## Logs & audit trail
+
+Two Neon tables capture everything that happens at runtime:
+
+| Table | What goes in | Fallback |
+|-------|-------------|---------|
+| `app_log` | Every Python `logging` record from the `yad2.*` logger hierarchy (INFO and above) | Records dropped silently on DB failure — `logs/scan.log` (rotating) is the local copy |
+| `audit_log` | Structured business events (see below) | `logs/audit_log.jsonl` — one JSON object per line |
+
+### `audit_log` event types
+
+| Event type | Emitted when |
+|------------|-------------|
+| `scan.run` | A scan run starts (payload: mode, run\_id) |
+| `listing.new` | A new listing is saved for the first time |
+| `listing.removed` | A listing disappears from Yad2 results |
+| `listing.reopened` | A previously-removed listing reappears |
+| `listing.price_changed` | A listing's price changes |
+| `notification.sent` | A notification is delivered (payload: channel, recipient) |
+| `settings.scan_updated` | Global scan settings changed |
+| `settings.notification_updated` | Per-recipient notification settings changed |
+| `scraper.blocked` | PerimeterX / ShieldSquare block detected |
+| `db.fallback` | Neon write failed; fallback backend used instead |
+
+### How `NeonLogHandler` works
+
+`log_db.py` attaches a `NeonLogHandler` to the `yad2` root logger at startup. Records are buffered in-memory and flushed to `app_log` in batches (threshold: 50 records) or on process exit. Flush failures are silent — the local rotating `logs/scan.log` always has a full copy.
+
+### JSONL fallback
+
+When Neon is unreachable, audit events are appended to `logs/audit_log.jsonl`. `logs.py --file` reads this file instead of the DB, so all filtering flags work offline.
+
+### Runbook — common queries
+
+```powershell
+$PY = ".\.venv\Scripts\python.exe"
+
+# Did the last scan run complete?
+& $PY logs.py --table audit --event-type scan.run --limit 5
+
+# What new listings appeared today?
+& $PY logs.py --table audit --event-type listing.new --since 2026-06-15
+
+# Was the scraper blocked?
+& $PY logs.py --table audit --event-type scraper.blocked --limit 10
+
+# Why did a notification not go out?
+& $PY logs.py --table audit --event-type notification.sent --since 2026-06-14
+
+# All ERRORs from a specific run (get run_id from a scan.run event first)
+& $PY logs.py --level ERROR --run <run_id>
+
+# DB was down — read the offline fallback instead
+& $PY logs.py --table audit --file
+
+# Pipe to jq for ad-hoc analysis
+& $PY logs.py --json | jq 'select(.level == "ERROR")'
+```
+
+---
+
 ## Anti-blocking / stealth
 
 Uses **patchright** (stealth Playwright fork) — do **not** add `playwright-stealth`
@@ -496,6 +557,7 @@ the plaintext `.env` can be deleted — secrets then come only from 1Password.
 | `scraper_human.py` | sequential human-walk scraper (one-tab continuous video) |
 | `filters.py` | feature matching, elevator/feature ✅/❌ flags, map-URL builder |
 | `db.py` | `Store` (Neon + JSON fallback) + `MultiStore`/`get_store` fan-out; includes `notification_settings` CRUD and `app_log`/`audit_log` read/write methods |
+| `audit.py` | Structured audit-event helper — `log_event(store, event_type, payload)` writes to `audit_log`; defines all `EVENT_TYPE` constants (`scan.run`, `listing.new`, `scraper.blocked`, etc.) |
 | `log_db.py` | `NeonLogHandler` — batches Python `logging` records and ships them to `app_log`; `add_neon_log_handler()` attaches it to the `yad2` root logger |
 | `logs.py` | terminal viewer for `app_log` and `audit_log`; filters by level/run_id/logger/event_type/date; `--json` emits NDJSON for piping to jq/lnav/Seq; `--file` reads local JSONL fallback |
 | `sheets_store.py` | Google Sheets backend (4 tabs, ✅/❌ comparison columns) |
