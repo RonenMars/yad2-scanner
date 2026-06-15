@@ -46,10 +46,11 @@ export interface PriceSnapshot {
 }
 
 /** A listing with JSONB fields parsed, amenity facets derived, and user meta. */
-export type Listing = Omit<ListingRecord, "features" | "priceHistory"> &
+export type Listing = Omit<ListingRecord, "features" | "priceHistory" | "images"> &
   ListingMeta & {
     features: string[];
     priceHistory: PriceSnapshot[];
+    images: string[];
     amenities: Record<AmenityKey, boolean>;
     hasMamad: boolean;
   };

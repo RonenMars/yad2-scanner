@@ -1,6 +1,5 @@
-import Image from "next/image";
-
 import { FeatureChips } from "@/components/listing-detail/feature-chips";
+import { ListingGallery } from "@/components/listing-detail/listing-gallery";
 import { ListingMetaEditor } from "@/components/listing-detail/listing-meta-editor";
 import { PriceSparkline } from "@/components/listing-detail/price-sparkline";
 import { ListingActionLinks } from "@/components/listings/listing-action-links";
@@ -36,19 +35,11 @@ export const ListingDetail = ({ listing }: { listing: Listing }) => {
         {listing.address ? <div className="text-sm text-muted">{listing.address}</div> : null}
       </header>
 
-      {listing.thumbnailUrl ? (
-        <div className="relative h-56 w-full overflow-hidden rounded-lg">
-          <Image
-            alt={listing.address ?? HE.detail.propertyPhoto}
-            className="object-cover"
-            fill
-            referrerPolicy="no-referrer"
-            sizes="(max-width: 640px) 100vw, 672px"
-            src={listing.thumbnailUrl}
-            unoptimized
-          />
-        </div>
-      ) : null}
+      <ListingGallery
+        address={listing.address}
+        images={listing.images}
+        thumbnailUrl={listing.thumbnailUrl}
+      />
 
       <dl className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-3">
         {facts.map(([k, v]) => (

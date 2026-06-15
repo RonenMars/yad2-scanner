@@ -48,6 +48,7 @@ CREATE TABLE IF NOT EXISTS listings (
   price INT, rooms FLOAT, sqm INT, floor TEXT, property_type TEXT,
   elevator TEXT, phone TEXT, map_url TEXT,
   features JSONB,
+  images JSONB,
   listing_url TEXT, thumbnail_url TEXT,
   date_found DATE,
   notified_at TIMESTAMP,
@@ -66,6 +67,7 @@ ALTER TABLE listings ADD COLUMN IF NOT EXISTS reopened_at TIMESTAMPTZ;
 ALTER TABLE listings ADD COLUMN IF NOT EXISTS reopened_notified_at TIMESTAMPTZ;
 ALTER TABLE listings ADD COLUMN IF NOT EXISTS price_changed_at TIMESTAMPTZ;
 ALTER TABLE listings ADD COLUMN IF NOT EXISTS price_change_notified_at TIMESTAMPTZ;
+ALTER TABLE listings ADD COLUMN IF NOT EXISTS images JSONB;
 CREATE TABLE IF NOT EXISTS daily_summaries (
   id SERIAL PRIMARY KEY,
   summary_date DATE UNIQUE,
@@ -132,7 +134,7 @@ CREATE INDEX IF NOT EXISTS app_log_level_idx  ON app_log (level);
 
 LISTING_COLS = ["listing_id", "address", "neighborhood", "city", "price",
                 "rooms", "sqm", "floor", "property_type", "elevator", "phone",
-                "map_url", "features",
+                "map_url", "features", "images",
                 "listing_url", "thumbnail_url", "date_found", "notified_at",
                 "last_seen", "price_history"]
 
@@ -212,12 +214,12 @@ class Store:
             for lid, row in data.get("listings", {}).items():
                 cur.execute(
                     "INSERT INTO listings (listing_id,address,neighborhood,city,"
-                    "price,rooms,sqm,floor,property_type,elevator,phone,map_url,features,"
+                    "price,rooms,sqm,floor,property_type,elevator,phone,map_url,features,images,"
                     "listing_url,thumbnail_url,date_found,notified_at,last_seen,"
                     "price_history) "
                     "VALUES (%(listing_id)s,%(address)s,%(neighborhood)s,%(city)s,"
                     "%(price)s,%(rooms)s,%(sqm)s,%(floor)s,%(property_type)s,"
-                    "%(elevator)s,%(phone)s,%(map_url)s,%(features)s,%(listing_url)s,"
+                    "%(elevator)s,%(phone)s,%(map_url)s,%(features)s,%(images)s,%(listing_url)s,"
                     "%(thumbnail_url)s,%(date_found)s,"
                     "%(notified_at)s,%(last_seen)s,%(price_history)s) "
                     "ON CONFLICT (listing_id) DO NOTHING",
@@ -232,6 +234,7 @@ class Store:
         r.setdefault("phone", None)
         r.setdefault("map_url", None)
         r["features"] = json.dumps(r.get("features") or [], ensure_ascii=False)
+        r["images"] = json.dumps(r.get("images") or [], ensure_ascii=False)
         r["price_history"] = json.dumps(r.get("price_history") or [],
                                         ensure_ascii=False)
         return r
@@ -362,6 +365,7 @@ class Store:
             "elevator": x.get("elevator"),
             "phone": x.get("phone"), "map_url": x.get("map_url"),
             "features": x.get("features") or [],
+            "images": x.get("images") or [],
             "listing_url": x.get("listing_url"),
             "thumbnail_url": x.get("thumbnail_url"),
             "date_found": str(today), "notified_at": None,
@@ -374,11 +378,11 @@ class Store:
             with self.conn.cursor() as cur:
                 cur.execute(
                     "INSERT INTO listings (listing_id,address,neighborhood,city,price,"
-                    "rooms,sqm,floor,property_type,elevator,phone,map_url,features,listing_url,"
-                    "thumbnail_url,date_found,notified_at,last_seen,price_history) VALUES "
+                    "rooms,sqm,floor,property_type,elevator,phone,map_url,features,images,"
+                    "listing_url,thumbnail_url,date_found,notified_at,last_seen,price_history) VALUES "
                     "(%(listing_id)s,%(address)s,%(neighborhood)s,%(city)s,%(price)s,"
                     "%(rooms)s,%(sqm)s,%(floor)s,%(property_type)s,%(elevator)s,%(phone)s,"
-                    "%(map_url)s,%(features)s,"
+                    "%(map_url)s,%(features)s,%(images)s,"
                     "%(listing_url)s,%(thumbnail_url)s,%(date_found)s,%(notified_at)s,"
                     "NOW(),%(price_history)s) ON CONFLICT (listing_id) DO NOTHING",
                     self._row_for_sql(row))
