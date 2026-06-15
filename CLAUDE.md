@@ -21,6 +21,11 @@ $PY = ".\.venv\Scripts\python.exe"
 & $PY scan.py --reset     # DANGER: wipes ALL Neon + Sheets data (3x confirm)
 & $PY bot.py              # Telegram bot, long-polling
 & $PY -m uvicorn api:app --port 8000   # REST API + Telegram webhook
+& $PY logs.py             # view app_log / audit_log (default: last 50 app_log rows)
+& $PY logs.py --table audit --limit 100   # audit_log
+& $PY logs.py --level ERROR --since 2026-06-14  # filter flags
+& $PY logs.py --json | jq .            # NDJSON out — pipe to jq / lnav / Seq
+& $PY logs.py --file                   # read local JSONL fallback (no DB needed)
 ```
 
 Flag precedence (one applies): `--reset` → `--auth` → `--dry-run` → `--human` → `--summary` → `--morning` → `--now` → none.
@@ -33,7 +38,7 @@ Task Scheduler reinstall (elevated PowerShell 7): `.\reschedule.ps1` (scanner; `
 
 Pipeline (a full run): `scan.py` (CLI, quiet-hour/time gating, orchestration) → `scraper.py` (two-stage scrape: collect all listing URLs, then open only *new* details in parallel tabs) → `filters.py` (feature flags, map URL) → `db.py` storage → `notifier.py` (Telegram + Gmail) → `summarizer.py` (21:00 daily summary).
 
-**Storage fan-out** (`db.py`): `get_store()` returns a `MultiStore` — writes go to *every* configured backend (Neon AND Sheets via `sheets_store.py`) to stay in sync; reads come from the best one (Neon first, else Sheets); `listings_backup.json` is the offline fallback. Tables: `listings`, `seen`, `daily_summaries`, `scan_state`, `notification_settings` (Neon-only).
+**Storage fan-out** (`db.py`): `get_store()` returns a `MultiStore` — writes go to *every* configured backend (Neon AND Sheets via `sheets_store.py`) to stay in sync; reads come from the best one (Neon first, else Sheets); `listings_backup.json` is the offline fallback. Tables: `listings`, `seen`, `daily_summaries`, `scan_state`, `notification_settings` (Neon-only), plus two log tables: `app_log` (Python log records via `NeonLogHandler` in `log_db.py`) and `audit_log` (structured business events: listing.new, listing.removed, etc., with JSONL fallback at `logs/audit_log.jsonl` when DB is unavailable).
 
 **Notification eligibility is a single rule:** `notified_at IS NULL`. Quiet-hour runs scrape + save but don't notify; the first non-quiet run flushes the accumulated batch. Nothing ever re-sends.
 

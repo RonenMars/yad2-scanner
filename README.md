@@ -281,7 +281,9 @@ AND Google Sheets)** so they stay in sync; **reads** come from the best availabl
 fallback when no live backend is reachable. Configure either, both, or neither
 (neither ⇒ JSON-only). A run logs e.g. `storage: reader=neon writers=neon+sheets`.
 
-Five tables in Neon (four are also mirrored to Sheets tabs): `listings`, `seen`/`seen_listings`, `daily_summaries`, `scan_state`, and `notification_settings` (Neon-only — per-recipient bot preferences). `notified_at IS NULL` is the single notification-eligibility rule — the first non-quiet run flushes everything accumulated overnight; nothing re-sends.
+Seven tables in Neon (four are also mirrored to Sheets tabs): `listings`, `seen`/`seen_listings`, `daily_summaries`, `scan_state`, and `notification_settings` (Neon-only — per-recipient bot preferences), plus two log tables: `app_log` (Python log records shipped by `NeonLogHandler` in `log_db.py`) and `audit_log` (structured business events — `listing.new`, `listing.removed`, `db.fallback`, etc., with a JSONL fallback at `logs/audit_log.jsonl` when the DB is unreachable). `notified_at IS NULL` is the single notification-eligibility rule — the first non-quiet run flushes everything accumulated overnight; nothing re-sends.
+
+Use `logs.py` to query either log table from the terminal — see [Helper scripts](#helper-scripts).
 
 ### Columns on each listing
 - Base: `listing_id, address, neighborhood, city, price, rooms, sqm, floor, property_type`.
@@ -403,6 +405,27 @@ Linux disable suspend) — or let the scheduler's wake/catch-up handle it.
 
 ## Helper scripts
 
+- **`logs.py`** — terminal log viewer for `app_log` and `audit_log`. Queries Neon
+  directly; falls back to local JSONL files when the DB is unavailable.
+
+  ```powershell
+  $PY = ".\.venv\Scripts\python.exe"
+  & $PY logs.py                              # last 50 app_log rows (newest at bottom)
+  & $PY logs.py --table audit               # switch to audit_log
+  & $PY logs.py --level ERROR               # filter by level
+  & $PY logs.py --run d83bab42             # filter by run_id
+  & $PY logs.py --logger yad2.scraper      # filter by logger prefix
+  & $PY logs.py --event-type listing.new   # audit: filter by event_type
+  & $PY logs.py --since 2026-06-14        # rows at or after date
+  & $PY logs.py --limit 200               # row cap (max 500)
+  & $PY logs.py --json                    # NDJSON output — pipe to jq / lnav / Seq
+  & $PY logs.py --file                    # read logs/scan.log / audit_log.jsonl
+  ```
+
+  Pass `--json` to feed into external tools (e.g. `lnav` on macOS or **Seq** on
+  Windows). A "Logs" page at `/logs` in the Next.js web app provides
+  the same filtering with a browser UI.
+
 - **`setup_neon.ps1`** / **`setup_neon.sh`** — create/reuse the Neon project via
   `neonctl` and write `DATABASE_URL` into `.env`. Run from your own session:
   `pwsh -File ./setup_neon.ps1` (Windows) or `./setup_neon.sh` (macOS/Linux,
@@ -472,7 +495,9 @@ the plaintext `.env` can be deleted — secrets then come only from 1Password.
 | `scraper.py` | two-stage scraper, stealth launch, detail extraction (features, coords→map_url, opt-in phone), video convert/naming |
 | `scraper_human.py` | sequential human-walk scraper (one-tab continuous video) |
 | `filters.py` | feature matching, elevator/feature ✅/❌ flags, map-URL builder |
-| `db.py` | `Store` (Neon + JSON fallback) + `MultiStore`/`get_store` fan-out; includes `notification_settings` CRUD |
+| `db.py` | `Store` (Neon + JSON fallback) + `MultiStore`/`get_store` fan-out; includes `notification_settings` CRUD and `app_log`/`audit_log` read/write methods |
+| `log_db.py` | `NeonLogHandler` — batches Python `logging` records and ships them to `app_log`; `add_neon_log_handler()` attaches it to the `yad2` root logger |
+| `logs.py` | terminal viewer for `app_log` and `audit_log`; filters by level/run_id/logger/event_type/date; `--json` emits NDJSON for piping to jq/lnav/Seq; `--file` reads local JSONL fallback |
 | `sheets_store.py` | Google Sheets backend (4 tabs, ✅/❌ comparison columns) |
 | `gauth.py` | unified Google OAuth (one token for Gmail + Sheets) |
 | `notifier.py` | Telegram + Gmail delivery, message formatting; per-recipient mute + schedule gate |

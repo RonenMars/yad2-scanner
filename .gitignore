@@ -5,6 +5,9 @@ credentials.json
 .sheet_id
 *.log
 logs/
+# Exception: Next.js App Router route for the /logs page (not a log-file directory)
+!nextjs-web-app/src/app/logs/
+!nextjs-web-app/src/app/logs/**
 listings_backup.json
 listings_backup.json.synced
 __pycache__/
