@@ -10,7 +10,6 @@ import {
 	type SortingState,
 	type VisibilityState,
 } from "@tanstack/react-table";
-import { useVirtualizer } from "@tanstack/react-virtual";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type RefObject } from "react";
 
@@ -505,6 +504,28 @@ const SkeletonRows = () => {
 	);
 }
 
+const MobileSkeletonRows = ({ count }: { count: number }) => {
+	return (
+		<>
+			{Array.from({ length: count }).map((_, i) => (
+				<div
+					className="flex items-center gap-3 border-b border-border px-4"
+					key={i}
+					style={{ height: ROW_HEIGHT }}
+				>
+					<div className="h-9 w-11 animate-pulse rounded bg-surface-raised" />
+					<div className="flex flex-1 flex-col gap-1.5">
+						<div className="h-2.5 w-20 animate-pulse rounded-full bg-surface-raised" />
+						<div className="h-2 w-14 animate-pulse rounded-full bg-surface-raised/60" />
+					</div>
+					<div className="h-2.5 w-10 animate-pulse rounded-full bg-surface-raised" />
+					<div className="h-2.5 w-8 animate-pulse rounded-full bg-surface-raised" />
+				</div>
+			))}
+		</>
+	);
+}
+
 // ─── Gallery modal ───────────────────────────────────────────────────────────
 const GalleryModal = ({
 	images,
@@ -536,15 +557,64 @@ const GalleryModal = ({
 	);
 };
 
+const PAGE_SIZE_DESKTOP = 10;
+const PAGE_SIZE_MOBILE = 8;
+
+// ─── Pagination controls ─────────────────────────────────────────────────────
+const Pagination = ({
+	page,
+	pageSize,
+	totalPages,
+	totalItems,
+	isFetchingMore,
+	onPrev,
+	onNext,
+}: {
+	page: number;
+	pageSize: number;
+	totalPages: number;
+	totalItems: number;
+	isFetchingMore: boolean;
+	onPrev: () => void;
+	onNext: () => void;
+}) => {
+	const start = page * pageSize + 1;
+	const end = Math.min((page + 1) * pageSize, totalItems);
+	return (
+		<div className="flex items-center justify-between border-t border-border px-4 py-2.5 text-sm text-muted">
+			<span className="tabular-nums">
+				{start}–{end} מתוך {totalItems}
+				{isFetchingMore ? " …" : ""}
+			</span>
+			<div className="flex gap-1">
+				<button
+					className="rounded px-2.5 py-1 text-xs transition-colors hover:bg-surface-raised disabled:opacity-40"
+					disabled={page === 0}
+					onClick={onPrev}
+					type="button"
+				>
+					{"‹"}
+				</button>
+				<button
+					className="rounded px-2.5 py-1 text-xs transition-colors hover:bg-surface-raised disabled:opacity-40"
+					disabled={page >= totalPages - 1}
+					onClick={onNext}
+					type="button"
+				>
+					{"›"}
+				</button>
+			</div>
+		</div>
+	);
+};
+
 // ─── Component ───────────────────────────────────────────────────────────────
 export const VirtualTable = ({
 	items,
 	sort,
 	onSortChange,
-	hasNextPage,
 	isFetching,
-	isFetchingNextPage,
-	fetchNextPage,
+	isFetchingMore,
 	isError,
 	desktopPrefs,
 	mobilePrefs,
@@ -552,16 +622,13 @@ export const VirtualTable = ({
 	items: Listing[];
 	sort?: ListingSort;
 	onSortChange: (s: ListingSort) => void;
-	hasNextPage: boolean;
 	isFetching: boolean;
-	isFetchingNextPage: boolean;
-	fetchNextPage: () => void;
+	isFetchingMore: boolean;
 	isError: boolean;
 	desktopPrefs?: ColPref[];
 	mobilePrefs?: ColPref[];
 }) => {
 	const router = useRouter();
-	const parentRef = useRef<HTMLDivElement>(null);
 	const containerRef = useRef<HTMLDivElement>(null);
 	const containerWidth = useContainerWidth(containerRef);
 
@@ -586,6 +653,7 @@ export const VirtualTable = ({
 	const sortingState = toSortingState(sort);
 	const [expandedId, setExpandedId] = useState<string | null>(null);
 	const [galleryImages, setGalleryImages] = useState<string[] | null>(null);
+	const [page, setPage] = useState(0);
 
 	// Show the progress bar for FILL_MS on every mount (covers page-reload case
 	// where isFetching is false on first render because initialData is already set).
@@ -595,14 +663,11 @@ export const VirtualTable = ({
 		return () => clearTimeout(t);
 	}, []);
 
-	// Collapse any open accordion when the dataset changes (sort / filter).
-	// Without this, the virtualizer retains the old row's measured height at
-	// the new position, causing rows to visually overlap.
-	const prevItemsRef = useRef(items);
-	if (prevItemsRef.current !== items) {
-		prevItemsRef.current = items;
-		if (expandedId !== null) setExpandedId(null);
-	}
+	// Reset page and collapse accordion when the dataset changes (sort / filter).
+	useEffect(() => {
+		setPage(0);
+		setExpandedId(null);
+	}, [items]);
 
 	const openModal = (listingId: string) => {
 		const sp = new URLSearchParams(window.location.search);
@@ -630,36 +695,12 @@ export const VirtualTable = ({
 		},
 	});
 
-	const rows = table.getRowModel().rows;
-
-	// measureElement lets the virtualizer handle rows that expand beyond ROW_HEIGHT.
-	const virtualizer = useVirtualizer({
-		count: rows.length,
-		getScrollElement: () => parentRef.current,
-		estimateSize: () => ROW_HEIGHT,
-		measureElement: (el) => el.getBoundingClientRect().height,
-		overscan: 10,
-	});
-
-	const virtualItems = virtualizer.getVirtualItems();
-	const lastVirtualItem = virtualItems.at(-1);
-
-	useEffect(() => {
-		if (!lastVirtualItem) return;
-		if (
-			lastVirtualItem.index >= rows.length - 8 &&
-			hasNextPage &&
-			!isFetchingNextPage
-		) {
-			fetchNextPage();
-		}
-	}, [
-		lastVirtualItem,
-		rows.length,
-		hasNextPage,
-		isFetchingNextPage,
-		fetchNextPage,
-	]);
+	const notMeasured = containerWidth === 0;
+	const pageSize = isMobile ? PAGE_SIZE_MOBILE : PAGE_SIZE_DESKTOP;
+	const allRows = table.getRowModel().rows;
+	const totalPages = Math.max(1, Math.ceil(allRows.length / pageSize));
+	const clampedPage = Math.min(page, totalPages - 1);
+	const rows = allRows.slice(clampedPage * pageSize, (clampedPage + 1) * pageSize);
 
 	const visibleColumns = table.getVisibleLeafColumns();
 	// address/neighborhood/comment expand to fill available space; all others are fixed.
@@ -678,12 +719,12 @@ export const VirtualTable = ({
 			className="relative overflow-hidden rounded-lg border border-border bg-surface shadow-sm"
 			ref={containerRef}
 		>
-			<SortProgressBar active={mountLoading || (isFetching && !isFetchingNextPage)} />
+			<SortProgressBar active={mountLoading || isFetching} />
 
 			<div className="overflow-x-auto">
 				<div style={{ minWidth }}>
-					{/* Header */}
-					{table.getHeaderGroups().map((hg) => (
+					{/* Header — hidden until container width is measured to avoid desktop layout flash on mobile */}
+					{!notMeasured && table.getHeaderGroups().map((hg) => (
 						<div
 							className="grid border-b border-border bg-surface-raised text-xs font-medium text-muted"
 							key={hg.id}
@@ -718,122 +759,108 @@ export const VirtualTable = ({
 
 					{/* Body */}
 					<div className="relative">
-						<div className="h-[68vh] overflow-y-auto" ref={parentRef}>
-						{rows.length === 0 ? (
+						{notMeasured || (isFetching && isMobile) ? (
+							<MobileSkeletonRows count={PAGE_SIZE_MOBILE} />
+						) : allRows.length === 0 ? (
 							<div className="flex h-40 items-center justify-center text-sm text-muted">
 								{isError ? HE.table.loadError : HE.table.noResults}
 							</div>
 						) : (
-							<div
-								style={{
-									height: virtualizer.getTotalSize(),
-									position: "relative",
-								}}
-							>
-								{virtualItems.map((vi) => {
-									const row = rows[vi.index];
-									const l = row.original;
-									const listingId = l.listingId ?? String(l.id);
-									const isExpanded = expandedId === listingId;
-									const onViewFull = listingId
-										? () => openModal(listingId)
-										: undefined;
+							rows.map((row, i) => {
+								const l = row.original;
+								const listingId = l.listingId ?? String(l.id);
+								const isExpanded = expandedId === listingId;
+								const onViewFull = listingId
+									? () => openModal(listingId)
+									: undefined;
 
-									const toggle = () =>
-										setExpandedId((prev) =>
-											prev === listingId ? null : listingId,
-										);
-
-									const style = {
-										position: "absolute" as const,
-										top: 0,
-										insetInlineStart: 0,
-										width: "100%",
-										transform: `translateY(${vi.start}px)`,
-									};
-
-									const cells = (
-										<div
-											className="grid items-center text-sm text-foreground"
-											style={{ gridTemplateColumns, height: ROW_HEIGHT }}
-										>
-											{row.getVisibleCells().map((cell) => (
-												<div
-													className={
-														cell.column.id === "comment"
-															? "flex items-stretch overflow-hidden"
-															: cell.column.id === "status" ||
-																  cell.column.id === "notifications"
-																? "flex items-stretch"
-																: `truncate px-3 ${alignClass(cell.column.columnDef.meta?.align)}`
-													}
-													key={cell.id}
-												>
-													{flexRender(
-														cell.column.columnDef.cell,
-														cell.getContext(),
-													)}
-												</div>
-											))}
-										</div>
+								const toggle = () =>
+									setExpandedId((prev) =>
+										prev === listingId ? null : listingId,
 									);
 
-									// Comment visible → navigate to listing page on row click.
-									// Comment hidden → expand/collapse accordion (like mobile).
-									return !isCommentVisible ? (
-										<div
-											className={`cursor-pointer border-b border-border outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${
-												isExpanded ? "bg-surface-raised" : "hover:bg-surface-raised"
-											}`}
-											data-index={vi.index}
-											key={l.id}
-											onClick={toggle}
-											onKeyDown={(e) => {
-												if (e.key === "Enter" || e.key === " ") {
-													e.preventDefault();
-													toggle();
+								const cells = (
+									<div
+										className="grid items-center text-sm text-foreground"
+										style={{ gridTemplateColumns, height: ROW_HEIGHT }}
+									>
+										{row.getVisibleCells().map((cell) => (
+											<div
+												className={
+													cell.column.id === "comment"
+														? "flex items-stretch overflow-hidden"
+														: cell.column.id === "status" ||
+																cell.column.id === "notifications"
+															? "flex items-stretch"
+															: `truncate px-3 ${alignClass(cell.column.columnDef.meta?.align)}`
 												}
-											}}
-											ref={virtualizer.measureElement}
-											role="button"
-											style={style}
-											tabIndex={0}
-										>
-											{cells}
-											{isExpanded ? <ExpandedRow listing={l} mobilePrefs={mobilePrefs} onOpenGallery={l.images.length > 0 ? () => setGalleryImages(l.images) : undefined} onViewFull={onViewFull} /> : null}
-										</div>
-									) : (
-										<div
-											className="cursor-pointer border-b border-border outline-none hover:bg-surface-raised focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
-											data-index={vi.index}
-											key={l.id}
-											onClick={() => listingId && openModal(listingId)}
-											onKeyDown={(e) => {
-												if (e.key === "Enter" || e.key === " ") {
-													e.preventDefault();
-													if (listingId) openModal(listingId);
-												}
-											}}
-											ref={virtualizer.measureElement}
-											role="button"
-											style={style}
-											tabIndex={0}
-										>
-											{cells}
-										</div>
-									);
-								})}
-							</div>
+												key={cell.id}
+											>
+												{flexRender(
+													cell.column.columnDef.cell,
+													cell.getContext(),
+												)}
+											</div>
+										))}
+									</div>
+								);
+
+								// Comment visible → navigate to listing page on row click.
+								// Comment hidden → expand/collapse accordion (like mobile).
+								return !isCommentVisible ? (
+									<div
+										className={`cursor-pointer border-b border-border outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${
+											isExpanded ? "bg-surface-raised" : "hover:bg-surface-raised"
+										}`}
+										key={l.id ?? i}
+										onClick={toggle}
+										onKeyDown={(e) => {
+											if (e.key === "Enter" || e.key === " ") {
+												e.preventDefault();
+												toggle();
+											}
+										}}
+										role="button"
+										tabIndex={0}
+									>
+										{cells}
+										{isExpanded ? <ExpandedRow listing={l} mobilePrefs={mobilePrefs} onOpenGallery={l.images.length > 0 ? () => setGalleryImages(l.images) : undefined} onViewFull={onViewFull} /> : null}
+									</div>
+								) : (
+									<div
+										className="cursor-pointer border-b border-border outline-none hover:bg-surface-raised focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
+										key={l.id ?? i}
+										onClick={() => listingId && openModal(listingId)}
+										onKeyDown={(e) => {
+											if (e.key === "Enter" || e.key === " ") {
+												e.preventDefault();
+												if (listingId) openModal(listingId);
+											}
+										}}
+										role="button"
+										tabIndex={0}
+									>
+										{cells}
+									</div>
+								);
+							})
 						)}
-						</div>
-						{isFetching && !isFetchingNextPage ? <SkeletonRows /> : null}
+						{isFetching && !isMobile ? <SkeletonRows /> : null}
 					</div>
 				</div>
 			</div>
 
-			{isFetchingNextPage ? <div className="border-t border-border py-2 text-center text-xs text-muted">
-					{HE.table.loadingMore}
-				</div> : null}
+			{allRows.length > 0 ? (
+				<Pagination
+					isFetchingMore={isFetchingMore}
+					onNext={() => setPage((p) => Math.min(p + 1, totalPages - 1))}
+					onPrev={() => setPage((p) => Math.max(p - 1, 0))}
+					page={clampedPage}
+					pageSize={pageSize}
+					totalItems={allRows.length}
+					totalPages={totalPages}
+				/>
+			) : null}
 		</div>
 		{galleryImages ? (
 			<GalleryModal images={galleryImages} onClose={() => setGalleryImages(null)} />

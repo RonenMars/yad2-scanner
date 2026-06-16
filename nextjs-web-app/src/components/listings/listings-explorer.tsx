@@ -75,6 +75,13 @@ export const ListingsExplorer = ({
     placeholderData: (prev) => prev,
   });
 
+  // Eagerly fetch all pages so frontend pagination has the full dataset.
+  useEffect(() => {
+    if (query.hasNextPage && !query.isFetchingNextPage) {
+      query.fetchNextPage();
+    }
+  }, [query.data, query.hasNextPage, query.isFetchingNextPage, query.fetchNextPage]);
+
   const items = useMemo(
     () => query.data?.pages.flatMap((p) => p.items) ?? [],
     [query.data],
@@ -103,7 +110,7 @@ export const ListingsExplorer = ({
         facets={facets}
         filters={filters}
         hasMore={Boolean(query.hasNextPage)}
-        loading={query.isFetching}
+        loading={query.isFetching && !query.isFetchingNextPage}
         onChange={setFilters}
         total={items.length}
       />
@@ -112,11 +119,9 @@ export const ListingsExplorer = ({
       </div>
       <VirtualTable
         desktopPrefs={prefs.desktop}
-        fetchNextPage={query.fetchNextPage}
-        hasNextPage={Boolean(query.hasNextPage)}
         isError={query.isError}
-        isFetching={query.isFetching}
-        isFetchingNextPage={query.isFetchingNextPage}
+        isFetching={query.isFetching && !query.isFetchingNextPage}
+        isFetchingMore={query.isFetchingNextPage}
         items={items}
         mobilePrefs={prefs.mobile}
         onSortChange={setSort}
