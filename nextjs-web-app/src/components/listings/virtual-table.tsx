@@ -6,6 +6,7 @@ import {
 	getCoreRowModel,
 	useReactTable,
 	type ColumnDef,
+	type ColumnOrderState,
 	type SortingState,
 	type VisibilityState,
 } from "@tanstack/react-table";
@@ -25,6 +26,7 @@ import {
 	formatSqm,
 } from "@/lib/format";
 import { HE } from "@/locales/he";
+import type { ColPref, MobileFieldId } from "@/hooks/use-column-prefs";
 import type { Listing, ListingSort, SortField } from "@/lib/types";
 
 // ─── Sort/filter progress bar ────────────────────────────────────────────────
@@ -313,6 +315,25 @@ function computeVisibility(containerWidth: number): VisibilityState {
 	return vis;
 }
 
+// ─── Desktop prefs → TanStack visibility + order ─────────────────────────────
+const MOBILE_THRESHOLD = 500; // px — below this width always use accordion layout
+
+function visibilityFromPrefs(prefs: ColPref[]): VisibilityState {
+	const vis: VisibilityState = {};
+	for (const p of prefs) {
+		if (!p.visible) vis[p.id] = false;
+	}
+	return vis;
+}
+
+const ALL_COLUMN_IDS = COLUMNS.map((c) => c.id as string);
+
+function columnOrderFromPrefs(prefs: ColPref[]): ColumnOrderState {
+	const prefIds = prefs.map((p) => p.id);
+	const rest = ALL_COLUMN_IDS.filter((id) => !prefIds.includes(id));
+	return [...prefIds, ...rest];
+}
+
 // ─── Sort state converters ────────────────────────────────────────────────────
 function toSortingState(sort: ListingSort | undefined): SortingState {
 	return sort ? [{ id: sort.field, desc: sort.dir === "desc" }] : [];
@@ -325,30 +346,58 @@ function fromSortingState(s: SortingState): ListingSort | undefined {
 }
 
 // ─── Expanded row detail panel ────────────────────────────────────────────────
+const DEFAULT_MOBILE_FIELDS: MobileFieldId[] = [
+	"propertyType",
+	"floor",
+	"sqm",
+	"mamad",
+	"comment",
+	"followUpAt",
+];
+
 const ExpandedRow = ({
 	listing,
 	onViewFull,
 	onOpenGallery,
+	mobilePrefs,
 }: {
 	listing: Listing;
 	onViewFull?: () => void;
 	onOpenGallery?: () => void;
+	mobilePrefs?: ColPref[];
 }) => {
-	const facts = [
-		listing.propertyType,
-		listing.floor ? `${HE.columns.floor} ${listing.floor}` : null,
-		listing.sqm ? formatSqm(listing.sqm) : null,
-		listing.hasMamad ? HE.columns.mamad : null,
-	].filter(Boolean) as string[];
+	const visibleFields: MobileFieldId[] = mobilePrefs
+		? mobilePrefs.filter((p) => p.visible).map((p) => p.id as MobileFieldId)
+		: DEFAULT_MOBILE_FIELDS;
 
 	const latestComment = listing.comments.at(-1)?.body;
 	const hasComments = listing.comments.length > 0;
-	const followUp = listing.followUpAt;
 
 	const firstImage = listing.images[0] ?? null;
 	const expandedThumb = firstImage
 		? `${firstImage}${firstImage.includes("?") ? "&" : "?"}w=640&h=360&fit=crop&auto=format`
 		: null;
+
+	const showComment = visibleFields.includes("comment");
+	const showFollowUp = visibleFields.includes("followUpAt");
+
+	const textFields = visibleFields
+		.filter((f) => f !== "comment" && f !== "followUpAt")
+		.map((f): string | null => {
+			switch (f) {
+				case "propertyType":
+					return listing.propertyType ?? null;
+				case "floor":
+					return listing.floor ? `${HE.columns.floor} ${listing.floor}` : null;
+				case "sqm":
+					return listing.sqm ? formatSqm(listing.sqm) : null;
+				case "mamad":
+					return listing.hasMamad ? HE.columns.mamad : null;
+				default:
+					return null;
+			}
+		})
+		.filter(Boolean) as string[];
 
 	return (
 		<div
@@ -373,42 +422,50 @@ const ExpandedRow = ({
 			) : null}
 			{/* Facts row */}
 			<div className="flex items-center gap-x-3 text-xs text-muted">
-				{facts.map((f) => (
+				{textFields.map((f) => (
 					<span className="shrink-0" key={f}>
 						{f}
 					</span>
 				))}
-				<MetaPopover
-					ariaLabel={HE.meta.editNote}
-					autoFocusInput={!hasComments}
-					className={
-						hasComments
-							? "flex-1 truncate text-start sm:text-end italic hover:text-foreground"
-							: "flex flex-1 cursor-pointer items-center justify-start sm:justify-end gap-1 text-muted hover:text-foreground"
-					}
-					listing={listing}
-				>
-					{hasComments ? <>💬 {latestComment}</> : <>+ {HE.meta.addComment}</>}
-				</MetaPopover>
-				{followUp ? <span className="shrink-0">📅 {followUp}</span> : null}
+				{showComment ? (
+					<MetaPopover
+						ariaLabel={HE.meta.editNote}
+						autoFocusInput={!hasComments}
+						className={
+							hasComments
+								? "flex-1 truncate text-start sm:text-end italic hover:text-foreground"
+								: "flex flex-1 cursor-pointer items-center justify-start sm:justify-end gap-1 text-muted hover:text-foreground"
+						}
+						listing={listing}
+					>
+						{hasComments ? <>💬 {latestComment}</> : <>+ {HE.meta.addComment}</>}
+					</MetaPopover>
+				) : null}
+				{showFollowUp && listing.followUpAt ? (
+					<span className="shrink-0">📅 {listing.followUpAt}</span>
+				) : null}
 			</div>
 
 			{/* Action row */}
 			<div className="mt-2 flex flex-wrap items-center gap-2">
-				{listing.phone ? <a
-						className="rounded border border-border bg-surface px-2 py-1 text-xs text-muted hover:bg-surface-raised transition-colors"
+				{listing.phone ? (
+					<a
+						className="rounded border border-border bg-surface px-2 py-1 text-xs text-muted transition-colors hover:bg-surface-raised"
 						href={`tel:${listing.phone}`}
 					>
 						📞 {listing.phone}
-					</a> : null}
+					</a>
+				) : null}
 				<ListingActionLinks listing={listing} size="sm" />
-				{onViewFull ? <button
-						className="rounded bg-accent/50 px-2 py-1 text-xs font-medium text-accent-fg hover:bg-accent/70 transition-colors"
+				{onViewFull ? (
+					<button
+						className="rounded bg-accent/50 px-2 py-1 text-xs font-medium text-accent-fg transition-colors hover:bg-accent/70"
 						onClick={onViewFull}
 						type="button"
 					>
 						{HE.detail.viewFull}
-					</button> : null}
+					</button>
+				) : null}
 			</div>
 		</div>
 	);
@@ -489,6 +546,8 @@ export const VirtualTable = ({
 	isFetchingNextPage,
 	fetchNextPage,
 	isError,
+	desktopPrefs,
+	mobilePrefs,
 }: {
 	items: Listing[];
 	sort?: ListingSort;
@@ -498,13 +557,32 @@ export const VirtualTable = ({
 	isFetchingNextPage: boolean;
 	fetchNextPage: () => void;
 	isError: boolean;
+	desktopPrefs?: ColPref[];
+	mobilePrefs?: ColPref[];
 }) => {
 	const router = useRouter();
 	const parentRef = useRef<HTMLDivElement>(null);
 	const containerRef = useRef<HTMLDivElement>(null);
 	const containerWidth = useContainerWidth(containerRef);
-	const columnVisibility = computeVisibility(containerWidth);
-	const isCommentVisible = columnVisibility.comment !== false;
+
+	// Below MOBILE_THRESHOLD, always use the responsive accordion layout
+	// regardless of user prefs (table with many columns doesn't fit on phones).
+	const isMobile = containerWidth > 0 && containerWidth < MOBILE_THRESHOLD;
+
+	const columnVisibility: VisibilityState =
+		!isMobile && desktopPrefs
+			? visibilityFromPrefs(desktopPrefs)
+			: computeVisibility(containerWidth);
+
+	const columnOrder: ColumnOrderState | undefined =
+		!isMobile && desktopPrefs ? columnOrderFromPrefs(desktopPrefs) : undefined;
+
+	const isCommentVisible =
+		!isMobile &&
+		(desktopPrefs
+			? (desktopPrefs.find((p) => p.id === "comment")?.visible ?? true)
+			: columnVisibility.comment !== false);
+
 	const sortingState = toSortingState(sort);
 	const [expandedId, setExpandedId] = useState<string | null>(null);
 	const [galleryImages, setGalleryImages] = useState<string[] | null>(null);
@@ -539,7 +617,11 @@ export const VirtualTable = ({
 		getCoreRowModel: getCoreRowModel(),
 		manualSorting: true,
 		enableSortingRemoval: false,
-		state: { sorting: sortingState, columnVisibility },
+		state: {
+			sorting: sortingState,
+			columnVisibility,
+			...(columnOrder ? { columnOrder } : {}),
+		},
 		onSortingChange: (updater) => {
 			const next =
 				typeof updater === "function" ? updater(sortingState) : updater;
@@ -718,7 +800,7 @@ export const VirtualTable = ({
 											tabIndex={0}
 										>
 											{cells}
-											{isExpanded ? <ExpandedRow listing={l} onOpenGallery={l.images.length > 0 ? () => setGalleryImages(l.images) : undefined} onViewFull={onViewFull} /> : null}
+											{isExpanded ? <ExpandedRow listing={l} mobilePrefs={mobilePrefs} onOpenGallery={l.images.length > 0 ? () => setGalleryImages(l.images) : undefined} onViewFull={onViewFull} /> : null}
 										</div>
 									) : (
 										<div

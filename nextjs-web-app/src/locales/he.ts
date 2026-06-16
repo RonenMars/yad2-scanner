@@ -132,6 +132,16 @@ export const HE = {
     saveFailed: "שמירה נכשלה",
     updatedAt: (ts: string) => `עודכן לאחרונה: ${ts}`,
   },
+  columnManager: {
+    title: "ניהול עמודות",
+    desktopSection: "עמודות תצוגת שולחן עבודה",
+    desktopHint: "גרור לשינוי סדר. עמודות מסומנות יוצגו בטבלה.",
+    mobileSection: "שדות תצוגת מובייל (אקורדיון)",
+    mobileHint: "גרור לשינוי סדר. שדות מסומנים יוצגו בשורה המורחבת.",
+    saved: "נשמר ✓",
+    columns: "עמודות",
+    alwaysVisible: "תמיד מוצג",
+  },
   drawer: {
     title: "פרטי דירה",
   },

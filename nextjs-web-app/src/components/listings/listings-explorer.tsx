@@ -1,11 +1,13 @@
 "use client";
 
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useState, Suspense } from "react";
+import { useEffect, useMemo, useRef, useState, Suspense } from "react";
 
+import { ColumnManager } from "@/components/listings/column-manager";
 import { FilterBar } from "@/components/listings/filter-bar";
 import { ListingDrawer } from "@/components/listings/listing-drawer";
 import { VirtualTable } from "@/components/listings/virtual-table";
+import { DESKTOP_COLS, useColumnPrefs, type ColPref } from "@/hooks/use-column-prefs";
 import { buildListingParams } from "@/lib/listing-params";
 import { HE } from "@/locales/he";
 import type {
@@ -45,6 +47,7 @@ export const ListingsExplorer = ({
     _initialFilters.removed ? { removed: true } : {},
   );
   const [sort, setSort] = useState<ListingSort | undefined>(initialSort);
+  const { prefs, setDesktop } = useColumnPrefs();
 
   const params = useMemo(
     () => buildListingParams(filters, sort).toString(),
@@ -104,13 +107,18 @@ export const ListingsExplorer = ({
         onChange={setFilters}
         total={items.length}
       />
+      <div className="flex items-center justify-end">
+        <ColumnPickerButton onChange={setDesktop} prefs={prefs.desktop} />
+      </div>
       <VirtualTable
+        desktopPrefs={prefs.desktop}
         fetchNextPage={query.fetchNextPage}
         hasNextPage={Boolean(query.hasNextPage)}
         isError={query.isError}
         isFetching={query.isFetching}
         isFetchingNextPage={query.isFetchingNextPage}
         items={items}
+        mobilePrefs={prefs.mobile}
         onSortChange={setSort}
         sort={sort}
       />
@@ -153,5 +161,62 @@ const ViewTab = ({
         {count}
       </span>
     </button>
+  );
+}
+
+const ColumnPickerButton = ({
+  prefs,
+  onChange,
+}: {
+  prefs: ColPref[];
+  onChange: (next: ColPref[]) => void;
+}) => {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const handler = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handler);
+    return () => document.removeEventListener("mousedown", handler);
+  }, [open]);
+
+  const visibleCount = prefs.filter((p) => p.visible).length;
+
+  return (
+    <div className="relative" ref={ref}>
+      <button
+        aria-expanded={open}
+        className={`flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-sm transition-colors ${
+          open
+            ? "border-accent bg-surface-raised text-foreground"
+            : "bg-surface text-muted hover:text-foreground hover:bg-surface-raised"
+        }`}
+        onClick={() => setOpen((o) => !o)}
+        type="button"
+      >
+        <svg
+          aria-hidden="true"
+          className="h-3.5 w-3.5 shrink-0"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          viewBox="0 0 16 16"
+        >
+          <path d="M2 4h12M4 8h8M6 12h4" strokeLinecap="round" />
+        </svg>
+        {HE.columnManager.columns}
+        <span className="tabular-nums text-xs text-faint">{visibleCount}</span>
+      </button>
+      {open ? (
+        <div className="absolute end-0 top-full z-20 mt-1 w-52 rounded-lg border border-border bg-surface p-2 shadow-lg">
+          <ColumnManager defs={DESKTOP_COLS} onChange={onChange} prefs={prefs} />
+        </div>
+      ) : null}
+    </div>
   );
 }
