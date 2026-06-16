@@ -8,9 +8,12 @@ const ils = new Intl.NumberFormat("he-IL", {
 
 const decimal = new Intl.NumberFormat("he-IL");
 
-/** "₪7,200" — or "—" when no price. */
+/** "₪7.2K" — or "—" when no price. */
 export function formatPrice(price: number | null | undefined): string {
-  return price == null ? "—" : ils.format(price);
+  if (price == null) return "—";
+  const k = price / 1000;
+  const digits = Number.isInteger(k) ? 0 : 1;
+  return `₪${k.toFixed(digits)}K`;
 }
 
 /** Signed percent, e.g. "+3.2%" / "-1.5%" — or "—" when null. */

@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { HE } from "@/locales/he";
 
@@ -14,6 +14,7 @@ interface ListingGalleryProps {
 export function ListingGallery({ images, address, thumbnailUrl }: ListingGalleryProps) {
   const allImages = images.length > 0 ? images : thumbnailUrl ? [thumbnailUrl] : [];
   const [active, setActive] = useState(0);
+  const touchStartX = useRef<number | null>(null);
 
   if (allImages.length === 0) return null;
 
@@ -21,7 +22,18 @@ export function ListingGallery({ images, address, thumbnailUrl }: ListingGallery
 
   return (
     <div className="space-y-2">
-      <div className="relative h-56 w-full overflow-hidden rounded-lg bg-surface-raised">
+      <div
+        className="relative h-56 w-full overflow-hidden rounded-lg bg-surface-raised"
+        onTouchEnd={(e) => {
+          if (touchStartX.current === null || allImages.length <= 1) return;
+          const dx = e.changedTouches[0].clientX - touchStartX.current;
+          if (Math.abs(dx) < 40) return;
+          // RTL: swipe right = next, swipe left = previous
+          setActive((p) => dx > 0 ? (p + 1) % allImages.length : (p - 1 + allImages.length) % allImages.length);
+          touchStartX.current = null;
+        }}
+        onTouchStart={(e) => { touchStartX.current = e.touches[0].clientX; }}
+      >
         <Image
           key={current}
           alt={address ?? HE.detail.propertyPhoto}
@@ -35,18 +47,18 @@ export function ListingGallery({ images, address, thumbnailUrl }: ListingGallery
         {allImages.length > 1 ? (
           <>
             <button
-              aria-label="תמונה קודמת"
-              className="absolute left-2 top-1/2 -translate-y-1/2 rounded-full bg-black/50 px-2 py-1 text-white hover:bg-black/70"
-              onClick={() => setActive((p) => (p - 1 + allImages.length) % allImages.length)}
-            >
-              ‹
-            </button>
-            <button
               aria-label="תמונה הבאה"
-              className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full bg-black/50 px-2 py-1 text-white hover:bg-black/70"
+              className="absolute left-2 top-1/2 -translate-y-1/2 rounded-full bg-black/50 px-2 py-1 text-white hover:bg-black/70"
               onClick={() => setActive((p) => (p + 1) % allImages.length)}
             >
               ›
+            </button>
+            <button
+              aria-label="תמונה קודמת"
+              className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full bg-black/50 px-2 py-1 text-white hover:bg-black/70"
+              onClick={() => setActive((p) => (p - 1 + allImages.length) % allImages.length)}
+            >
+              ‹
             </button>
             <span className="absolute bottom-2 right-2 rounded bg-black/50 px-1.5 py-0.5 text-xs text-white">
               {active + 1} / {allImages.length}

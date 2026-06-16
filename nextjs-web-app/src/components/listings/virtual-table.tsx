@@ -17,6 +17,7 @@ import { ListingActionLinks } from "@/components/listings/listing-action-links";
 import { MetaPopover } from "@/components/listings/meta-popover";
 import { NotificationPopover } from "@/components/listings/notification-popover";
 import { StatusCell } from "@/components/listings/status-cell";
+import { ListingGallery } from "@/components/listing-detail/listing-gallery";
 import {
 	formatNumber,
 	formatPrice,
@@ -99,10 +100,28 @@ function galleryThumb(images: string[]): string | null {
 // enableSorting: true only for columns that match a server SortField.
 
 const COLUMNS: ColumnDef<Listing, any>[] = [
+	col.accessor("images", {
+		id: "thumbnail",
+		header: "",
+		size: 52,
+		enableSorting: false,
+		meta: { align: "center" },
+		cell: (info) => {
+			const thumb = galleryThumb(info.getValue() as string[]);
+			if (!thumb) return null;
+			return (
+				<img
+					alt=""
+					className="h-9 w-11 rounded object-cover"
+					src={thumb}
+				/>
+			);
+		},
+	}),
 	col.accessor("propertyType", {
 		id: "propertyType",
 		header: HE.columns.type,
-		size: 80,
+		size: 70,
 		enableSorting: false,
 		cell: (info) => info.getValue() ?? "—",
 	}),
@@ -118,6 +137,13 @@ const COLUMNS: ColumnDef<Listing, any>[] = [
 		id: "neighborhood",
 		header: HE.columns.neighborhood,
 		size: 120,
+		enableSorting: false,
+		cell: (info) => info.getValue() ?? "—",
+	}),
+	col.accessor("address", {
+		id: "addressShort",
+		header: HE.columns.address,
+		size: 110,
 		enableSorting: false,
 		cell: (info) => info.getValue() ?? "—",
 	}),
@@ -155,7 +181,7 @@ const COLUMNS: ColumnDef<Listing, any>[] = [
 	col.accessor("price", {
 		id: "price",
 		header: HE.columns.price,
-		size: 100,
+		size: 75,
 		enableSorting: true,
 		meta: { align: "end" },
 		cell: (info) => (
@@ -167,7 +193,7 @@ const COLUMNS: ColumnDef<Listing, any>[] = [
 	col.display({
 		id: "status",
 		header: HE.columns.status,
-		size: 160,
+		size: 120,
 		enableSorting: false,
 		cell: (info) => <StatusCell listing={info.row.original} />,
 	}),
@@ -232,24 +258,6 @@ const COLUMNS: ColumnDef<Listing, any>[] = [
 		enableSorting: false,
 		cell: (info) => info.getValue() ?? "—",
 	}),
-	col.accessor("images", {
-		id: "thumbnail",
-		header: "",
-		size: 72,
-		enableSorting: false,
-		meta: { align: "center" },
-		cell: (info) => {
-			const thumb = galleryThumb(info.getValue() as string[]);
-			if (!thumb) return null;
-			return (
-				<img
-					alt=""
-					className="h-9 w-16 rounded object-cover"
-					src={thumb}
-				/>
-			);
-		},
-	}),
 ];
 
 // ─── Container width tracking ────────────────────────────────────────────────
@@ -270,11 +278,11 @@ function useContainerWidth(ref: RefObject<HTMLElement | null>): number {
 
 // ─── Responsive column visibility ────────────────────────────────────────────
 // Columns are added greedily in priority order as container width grows.
-// Base always-visible: status(160) + price(100) + propertyType(80) = 340px.
-// When "comment" fits (~740px+), row click navigates to the listing page;
-// otherwise it expands an accordion like on mobile.
+// Base always-visible: thumbnail(52) + addressShort(80) + price(100) + status(160) = 392px.
+// propertyType replaces addressShort on wider screens; address replaces addressShort on wide screens.
+// When "comment" fits, row click navigates to the listing page; otherwise accordion like mobile.
 const PRIORITY_COLS = [
-	{ id: "thumbnail", size: 72 },
+	{ id: "propertyType", size: 70 },
 	{ id: "rooms", size: 70 },
 	{ id: "neighborhood", size: 120 },
 	{ id: "mamad", size: 60 },
@@ -285,7 +293,7 @@ const PRIORITY_COLS = [
 	{ id: "sqm", size: 70 },
 	{ id: "address", size: 160 },
 ] as const;
-const BASE_WIDTH = 340; // status + price + propertyType
+const BASE_WIDTH = 327; // thumbnail + addressShort(min) + price + status
 
 function computeVisibility(containerWidth: number): VisibilityState {
 	let used = BASE_WIDTH;
@@ -300,6 +308,8 @@ function computeVisibility(containerWidth: number): VisibilityState {
 	for (const col of PRIORITY_COLS) {
 		if (!visible.has(col.id)) vis[col.id] = false;
 	}
+	// Hide the short address column once the full address priority column is visible
+	if (visible.has("address")) vis["addressShort"] = false;
 	return vis;
 }
 
@@ -318,12 +328,14 @@ function fromSortingState(s: SortingState): ListingSort | undefined {
 const ExpandedRow = ({
 	listing,
 	onViewFull,
+	onOpenGallery,
 }: {
 	listing: Listing;
 	onViewFull?: () => void;
+	onOpenGallery?: () => void;
 }) => {
 	const facts = [
-		listing.address,
+		listing.propertyType,
 		listing.floor ? `${HE.columns.floor} ${listing.floor}` : null,
 		listing.sqm ? formatSqm(listing.sqm) : null,
 		listing.hasMamad ? HE.columns.mamad : null,
@@ -347,11 +359,17 @@ const ExpandedRow = ({
 		>
 			{/* Thumbnail */}
 			{expandedThumb ? (
-				<img
-					alt=""
-					className="mb-2 h-28 w-full rounded object-cover"
-					src={expandedThumb}
-				/>
+				<button
+					className="mb-2 block h-28 w-full overflow-hidden rounded p-0"
+					onClick={onOpenGallery}
+					type="button"
+				>
+					<img
+						alt=""
+						className="h-full w-full object-cover"
+						src={expandedThumb}
+					/>
+				</button>
 			) : null}
 			{/* Facts row */}
 			<div className="flex items-center gap-x-3 text-xs text-muted">
@@ -430,6 +448,37 @@ const SkeletonRows = () => {
 	);
 }
 
+// ─── Gallery modal ───────────────────────────────────────────────────────────
+const GalleryModal = ({
+	images,
+	onClose,
+}: {
+	images: string[];
+	onClose: () => void;
+}) => {
+	useEffect(() => {
+		const handler = (e: KeyboardEvent) => {
+			if (e.key === "Escape") onClose();
+		};
+		document.addEventListener("keydown", handler);
+		return () => document.removeEventListener("keydown", handler);
+	}, [onClose]);
+
+	return (
+		<div
+			className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
+			onClick={onClose}
+		>
+			<div
+				className="w-full max-w-lg rounded-xl bg-surface p-3 shadow-xl"
+				onClick={(e) => e.stopPropagation()}
+			>
+				<ListingGallery images={images} />
+			</div>
+		</div>
+	);
+};
+
 // ─── Component ───────────────────────────────────────────────────────────────
 export const VirtualTable = ({
 	items,
@@ -458,6 +507,7 @@ export const VirtualTable = ({
 	const isCommentVisible = columnVisibility.comment !== false;
 	const sortingState = toSortingState(sort);
 	const [expandedId, setExpandedId] = useState<string | null>(null);
+	const [galleryImages, setGalleryImages] = useState<string[] | null>(null);
 
 	// Show the progress bar for FILL_MS on every mount (covers page-reload case
 	// where isFetching is false on first render because initialData is already set).
@@ -530,12 +580,18 @@ export const VirtualTable = ({
 	]);
 
 	const visibleColumns = table.getVisibleLeafColumns();
+	// address/neighborhood/comment expand to fill available space; all others are fixed.
+	const FLEX_COLS = new Set(["addressShort", "address", "neighborhood", "comment"]);
 	const gridTemplateColumns = visibleColumns
-		.map((c) => `${c.getSize()}px`)
+		.map((c) => (FLEX_COLS.has(c.id) ? "1fr" : `${c.getSize()}px`))
 		.join(" ");
-	const minWidth = visibleColumns.reduce((s, c) => s + c.getSize(), 0);
+	const minWidth = visibleColumns.reduce(
+		(s, c) => s + (FLEX_COLS.has(c.id) ? 0 : c.getSize()),
+		0,
+	);
 
 	return (
+		<>
 		<div
 			className="relative overflow-hidden rounded-lg border border-border bg-surface shadow-sm"
 			ref={containerRef}
@@ -622,11 +678,12 @@ export const VirtualTable = ({
 											{row.getVisibleCells().map((cell) => (
 												<div
 													className={
-														cell.column.id === "comment" ||
-														cell.column.id === "status" ||
-														cell.column.id === "notifications"
-															? "flex items-stretch"
-															: `truncate px-3 ${alignClass(cell.column.columnDef.meta?.align)}`
+														cell.column.id === "comment"
+															? "flex items-stretch overflow-hidden"
+															: cell.column.id === "status" ||
+																  cell.column.id === "notifications"
+																? "flex items-stretch"
+																: `truncate px-3 ${alignClass(cell.column.columnDef.meta?.align)}`
 													}
 													key={cell.id}
 												>
@@ -661,7 +718,7 @@ export const VirtualTable = ({
 											tabIndex={0}
 										>
 											{cells}
-											{isExpanded ? <ExpandedRow listing={l} onViewFull={onViewFull} /> : null}
+											{isExpanded ? <ExpandedRow listing={l} onOpenGallery={l.images.length > 0 ? () => setGalleryImages(l.images) : undefined} onViewFull={onViewFull} /> : null}
 										</div>
 									) : (
 										<div
@@ -696,6 +753,10 @@ export const VirtualTable = ({
 					{HE.table.loadingMore}
 				</div> : null}
 		</div>
+		{galleryImages ? (
+			<GalleryModal images={galleryImages} onClose={() => setGalleryImages(null)} />
+		) : null}
+		</>
 	);
 }
 
