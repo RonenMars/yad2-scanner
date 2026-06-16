@@ -114,7 +114,7 @@ export const ListingsExplorer = ({
         onChange={setFilters}
         total={items.length}
       />
-      <div className="flex items-center justify-end">
+      <div className="hidden items-center justify-end sm:flex">
         <ColumnPickerButton onChange={setDesktop} prefs={prefs.desktop} />
       </div>
       <VirtualTable
