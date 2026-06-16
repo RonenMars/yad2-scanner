@@ -10,6 +10,7 @@ import {
 	type SortingState,
 	type VisibilityState,
 } from "@tanstack/react-table";
+import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type RefObject } from "react";
 
@@ -629,6 +630,7 @@ export const VirtualTable = ({
 	mobilePrefs?: ColPref[];
 }) => {
 	const router = useRouter();
+	const queryClient = useQueryClient();
 	const containerRef = useRef<HTMLDivElement>(null);
 	const containerWidth = useContainerWidth(containerRef);
 
@@ -669,7 +671,8 @@ export const VirtualTable = ({
 		setExpandedId(null);
 	}, [items]);
 
-	const openModal = (listingId: string) => {
+	const openModal = (listingId: string, listing?: Listing) => {
+		if (listing) queryClient.setQueryData(["listing", listingId], listing);
 		const sp = new URLSearchParams(window.location.search);
 		sp.set("modal", listingId);
 		router.push(`/listings?${sp.toString()}`, { scroll: false });
@@ -771,7 +774,7 @@ export const VirtualTable = ({
 								const listingId = l.listingId ?? String(l.id);
 								const isExpanded = expandedId === listingId;
 								const onViewFull = listingId
-									? () => openModal(listingId)
+									? () => openModal(listingId, l)
 									: undefined;
 
 								const toggle = () =>
@@ -830,11 +833,11 @@ export const VirtualTable = ({
 									<div
 										className="cursor-pointer border-b border-border outline-none hover:bg-surface-raised focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
 										key={l.id ?? i}
-										onClick={() => listingId && openModal(listingId)}
+										onClick={() => listingId && openModal(listingId, l)}
 										onKeyDown={(e) => {
 											if (e.key === "Enter" || e.key === " ") {
 												e.preventDefault();
-												if (listingId) openModal(listingId);
+												if (listingId) openModal(listingId, l);
 											}
 										}}
 										role="button"
