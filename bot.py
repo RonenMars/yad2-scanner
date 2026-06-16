@@ -1,9 +1,7 @@
 """
 bot.py — Telegram bot interactive menu for managing notification preferences.
 
-Provides two modes:
-  - Long-polling (default): run `python bot.py` as a long-lived process.
-  - Webhook dispatch: called from api.py when Telegram pushes an update.
+Runs as a long-polling process: `python bot.py`.
 
 Menu features:
   - Mute / unmute notifications for the current chat

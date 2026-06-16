@@ -14,8 +14,7 @@ unattended via Task Scheduler, with stealth hardening to avoid bot-blocking.
 
 Each Telegram recipient can **mute / unmute** notifications and choose a
 **personal schedule preset** directly in chat via the interactive bot menu.
-A **REST API** (`api.py`) exposes these settings and handles the Telegram
-webhook.
+The Next.js dashboard exposes a REST API (`/api/settings`) for these settings.
 
 ## Current search criteria (server-side, in the URL)
 
@@ -233,33 +232,20 @@ Settings are stored per `chat_id` in the `notification_settings` Postgres table 
 
 If `bot.py` exits unexpectedly, it sends a "⚠️ Yad2 Bot קרס" alert to `TELEGRAM_CHAT_ID_1` and `GMAIL_USER` only, then exits so Task Scheduler can restart it. A clean Ctrl-C sends no alert.
 
-### Webhook mode (optional)
-
-If you have a public URL, register a webhook instead of polling:
-
-```bash
-curl "https://api.telegram.org/bot<TOKEN>/setWebhook?url=<BOT_WEBHOOK_URL>/webhook/telegram&secret_token=<BOT_WEBHOOK_SECRET>"
-```
-
-Then start the API server (see below) — it handles incoming updates via `POST /webhook/telegram`.
-
 ---
 
 ## REST API
 
-```powershell
-.\.venv\Scripts\python.exe -m uvicorn api:app --host 0.0.0.0 --port 8000
-```
-
-Interactive docs at `http://localhost:8000/docs`.
+The REST API is served by the **Next.js dashboard** (Vercel deployment). No separate server needed.
 
 | Method | Path | Description |
 |--------|------|-------------|
-| `GET` | `/health` | Liveness check |
 | `GET` | `/api/settings` | List all recipients' notification settings |
 | `GET` | `/api/settings/{chat_id}` | Get settings for one Telegram chat |
 | `PUT` | `/api/settings/{chat_id}` | Update `muted` and/or `schedule_preset` |
-| `POST` | `/webhook/telegram` | Telegram bot webhook (validated via `BOT_WEBHOOK_SECRET`) |
+| `GET` | `/api/audit` | Query audit log events |
+| `GET` | `/api/listings` | Query listings |
+| `GET` | `/api/log-data` | Query app / audit logs |
 
 **PUT body example:**
 
@@ -268,8 +254,6 @@ Interactive docs at `http://localhost:8000/docs`.
 ```
 
 Valid `schedule_preset` values: `always`, `daytime`, `business`, `evening`, `default`.
-
-Setting `BOT_POLLING=1` before starting the API server also starts the long-polling thread, so you can handle both webhook and polling in the same process.
 
 ---
 
@@ -566,7 +550,6 @@ the plaintext `.env` can be deleted — secrets then come only from 1Password.
 | `summarizer.py` | 21:00 daily summary |
 | `bot_utils.py` | Schedule preset constants (`VALID_PRESETS`, `PRESET_LABELS`) and `is_in_window()` — shared by `bot.py` and `notifier.py` |
 | `bot.py` | Telegram bot — long-polling loop, `/menu` + `/start` handling, persistent reply keyboard, inline keyboard (mute toggle + schedule picker), crash alert |
-| `api.py` | FastAPI server — REST settings API + Telegram webhook endpoint |
 | `task.xml` / `task.op.xml` | Windows Task Scheduler definition for the scanner (+ `op run` variant) |
 | `task.bot.xml` | Windows Task Scheduler definition for `bot.py` (boot-triggered, auto-restart on crash) |
 | `reschedule-bot.ps1` | Install / reinstall the Yad2 Bot task; `-Stop` kills any running instance first |

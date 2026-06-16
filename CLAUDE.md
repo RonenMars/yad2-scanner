@@ -20,7 +20,6 @@ $PY = ".\.venv\Scripts\python.exe"
 & $PY scan.py             # full run honoring quiet hours (what the scheduler runs)
 & $PY scan.py --reset     # DANGER: wipes ALL Neon + Sheets data (3x confirm)
 & $PY bot.py              # Telegram bot, long-polling
-& $PY -m uvicorn api:app --port 8000   # REST API + Telegram webhook
 & $PY logs.py             # view app_log / audit_log (default: last 50 app_log rows)
 & $PY logs.py --table audit --limit 100   # audit_log
 & $PY logs.py --level ERROR --since 2026-06-14  # filter flags
@@ -42,7 +41,7 @@ Pipeline (a full run): `scan.py` (CLI, quiet-hour/time gating, orchestration) �
 
 **Notification eligibility is a single rule:** `notified_at IS NULL`. Quiet-hour runs scrape + save but don't notify; the first non-quiet run flushes the accumulated batch. Nothing ever re-sends.
 
-**Bot/API/notifier share state through the DB:** `bot.py` (long-polling, inline menus) and `api.py` (FastAPI: REST settings + Telegram webhook) both write per-recipient mute/schedule prefs to `notification_settings`; `notifier.py` reads them to gate delivery. Shared preset constants and `is_in_window()` live in `bot_utils.py` — change presets there, not in bot.py/notifier.py separately.
+**Bot/notifier share state through the DB:** `bot.py` (long-polling, inline menus) writes per-recipient mute/schedule prefs to `notification_settings`; `notifier.py` reads them to gate delivery. Shared preset constants and `is_in_window()` live in `bot_utils.py` — change presets there, not in bot.py/notifier.py separately. The REST settings API is now in the Next.js app (`/api/settings`).
 
 **Google auth** (`gauth.py`): Gmail (send) and Sheets share ONE OAuth client and one `token.json`. `credentials.json`, `token.json`, and `.env` at the root contain live secrets — never commit or print them.
 
