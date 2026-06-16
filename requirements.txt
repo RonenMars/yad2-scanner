@@ -8,11 +8,11 @@ patchright==1.52.5
 psycopg2-binary==2.9.10
 
 # --- Config / HTTP ---
-python-dotenv==1.0.1
+python-dotenv==1.2.2
 httpx==0.28.1
 
 # --- Images (thumbnail handling for email CID embedding) ---
-Pillow==11.0.0
+Pillow==12.2.0
 
 # --- Timezone data (REQUIRED on Windows — no system zoneinfo; harmless elsewhere) ---
 tzdata==2024.2
