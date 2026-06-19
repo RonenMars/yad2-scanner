@@ -71,4 +71,4 @@ def add_neon_log_handler(store) -> None:
     for h in root.handlers:
         if isinstance(h, NeonLogHandler):
             return  # already attached
-    root.addHandler(NeonLogHandler(store))
+    root.addHandler(NeonLogHandler(store, level=logging.ERROR))
