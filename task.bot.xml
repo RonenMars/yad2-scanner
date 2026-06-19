@@ -55,7 +55,7 @@
   <Actions Context="Author">
     <Exec>
       <Command>cmd.exe</Command>
-      <Arguments>/c ""C:\Users\PC\Desktop\dev\yad2-scanner\.venv\Scripts\python.exe" "C:\Users\PC\Desktop\dev\yad2-scanner\bot.py" 2>> "C:\Users\PC\Desktop\dev\yad2-scanner\logs\bot.error.log""</Arguments>
+      <Arguments>/c ""C:\Users\PC\Desktop\dev\yad2-scanner\.venv\Scripts\python.exe" "C:\Users\PC\Desktop\dev\yad2-scanner\bot.py" 2> "C:\Users\PC\Desktop\dev\yad2-scanner\logs\bot.error.log""</Arguments>
       <WorkingDirectory>C:\Users\PC\Desktop\dev\yad2-scanner</WorkingDirectory>
     </Exec>
   </Actions>

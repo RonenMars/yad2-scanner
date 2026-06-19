@@ -170,13 +170,38 @@ def setup_logging() -> None:
 # Log maintenance — prune files older than 144 h once per run
 # --------------------------------------------------------------------------- #
 def _drain_error_log_to_db(path: Path, store) -> None:
-    """Ship lines from a stderr capture file to app_log, then truncate it."""
+    """Ship new lines from a stderr capture file to app_log since last drain.
+
+    Uses a .pos sentinel file to track the byte offset already drained.
+    This avoids re-draining on Windows where long-running processes (e.g. the
+    bot) hold the file open exclusively, preventing truncation.
+    """
     if not path.exists():
         return
     try:
-        text = path.read_text(encoding="utf-8", errors="replace").strip()
+        pos_path = path.with_name(path.name + ".pos")
+        file_size = path.stat().st_size
+        last_pos = 0
+        if pos_path.exists():
+            try:
+                last_pos = int(pos_path.read_text().strip())
+                if last_pos > file_size:  # file was truncated externally — start over
+                    last_pos = 0
+            except (ValueError, OSError):
+                last_pos = 0
+
+        if file_size <= last_pos:
+            return  # nothing new since last drain
+
+        with open(path, "rb") as fh:
+            fh.seek(last_pos)
+            new_bytes = fh.read()
+
+        text = new_bytes.decode("utf-8", errors="replace").strip()
         if not text:
+            pos_path.write_text(str(file_size))
             return
+
         from datetime import timezone as _tz
         now = datetime.now(_tz.utc)
         rows = [
@@ -187,10 +212,37 @@ def _drain_error_log_to_db(path: Path, store) -> None:
         ]
         if rows:
             store.insert_log_batch(rows)
-        path.write_text("", encoding="utf-8")
-        log.debug("drained %d lines from %s to app_log", len(rows), path.name)
+
+        # Try to truncate (works when the process has exited). If it fails
+        # (Windows exclusive lock), position tracking prevents re-draining.
+        try:
+            path.write_text("", encoding="utf-8")
+            pos_path.write_text("0")
+        except OSError:
+            pos_path.write_text(str(file_size))
+
+        log.debug("drained %d lines from %s to app_log (bytes %d→%d)",
+                  len(rows), path.name, last_pos, file_size)
     except Exception as e:  # noqa: BLE001
         log.debug("could not drain %s: %s", path.name, e)
+
+
+def _parse_line_ts(line: str) -> datetime | None:
+    """Extract a timezone-aware timestamp from a log line.
+
+    Tries JSON format first (scan.log), then plaintext Python logger format
+    (bot.error.log / remind.error.log: "YYYY-MM-DD HH:MM:SS,fff LEVEL ...").
+    """
+    try:
+        ts_str = json.loads(line).get("timestamp", "")[:19]
+        return datetime.strptime(ts_str, "%Y-%m-%dT%H:%M:%S").replace(tzinfo=TZ)
+    except (ValueError, json.JSONDecodeError, AttributeError):
+        pass
+    try:
+        return datetime.strptime(line[:23], "%Y-%m-%d %H:%M:%S,%f").replace(tzinfo=TZ)
+    except ValueError:
+        pass
+    return None
 
 
 def _trim_log_by_age(path: Path, cutoff: datetime) -> None:
@@ -205,18 +257,18 @@ def _trim_log_by_age(path: Path, cutoff: datetime) -> None:
     # Find the index of the first line whose timestamp >= cutoff.
     keep_from = None
     for i, line in enumerate(lines):
-        try:
-            ts_str = json.loads(line).get("timestamp", "")[:19]
-            ts = datetime.strptime(ts_str, "%Y-%m-%dT%H:%M:%S").replace(tzinfo=TZ)
-            if ts >= cutoff:
-                keep_from = i
-                break
-        except (ValueError, json.JSONDecodeError, AttributeError):
-            continue
+        ts = _parse_line_ts(line)
+        if ts is not None and ts >= cutoff:
+            keep_from = i
+            break
 
     if keep_from is None:
         # All timestamped lines are older than cutoff — truncate file.
         path.write_text("", encoding="utf-8")
+        # Reset drain position so the next drain starts from 0.
+        pos_path = path.with_name(path.name + ".pos")
+        if pos_path.exists():
+            pos_path.write_text("0")
         log.debug("trimmed %s: all %d lines were older than cutoff, file cleared",
                   path.name, len(lines))
         return
@@ -225,6 +277,10 @@ def _trim_log_by_age(path: Path, cutoff: datetime) -> None:
 
     original_kb = path.stat().st_size // 1024
     path.write_text("".join(lines[keep_from:]), encoding="utf-8")
+    # Reset drain position — byte offsets shifted after rewrite.
+    pos_path = path.with_name(path.name + ".pos")
+    if pos_path.exists():
+        pos_path.write_text("0")
     log.debug("trimmed %s: dropped %d lines older than 144h (was %dKB, now %dKB)",
               path.name, keep_from, original_kb, path.stat().st_size // 1024)
 
@@ -251,6 +307,8 @@ def _prune_old_logs() -> None:
             log.debug("could not prune %s: %s", path.name, e)
 
     # Task Scheduler stderr captures — trim by line timestamps.
+    # bot.error.log is held open exclusively by the bot process while it runs,
+    # so writes (truncation) fail; trimming still runs and succeeds when bot is stopped.
     for log_name in ("bot.error.log", "remind.error.log"):
         log_path = LOGS_DIR / log_name
         if not log_path.exists():
@@ -261,6 +319,8 @@ def _prune_old_logs() -> None:
             log.debug("could not trim %s: %s", log_name, e)
 
     # DB retention + stderr drain — best-effort, one round-trip per scan run.
+    # bot.error.log is excluded: its content is all bot stdout/stderr, already in
+    # the DB via NeonLogHandler at proper log levels. Draining it only adds noise.
     try:
         import db as _dbm
         _s = _dbm.Store()
@@ -268,7 +328,7 @@ def _prune_old_logs() -> None:
             with _s.conn.cursor() as cur:
                 cur.execute("DELETE FROM app_log WHERE ts < NOW() - INTERVAL '14 days'")
                 cur.execute("DELETE FROM audit_log WHERE ts < NOW() - INTERVAL '90 days'")
-            for _err_log in ("scan.error.log", "bot.error.log", "remind.error.log"):
+            for _err_log in ("scan.error.log", "remind.error.log"):
                 _drain_error_log_to_db(LOGS_DIR / _err_log, _s)
         _s.close()
     except Exception as e:  # noqa: BLE001

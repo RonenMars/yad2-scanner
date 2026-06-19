@@ -240,7 +240,12 @@ def main(argv=None):
         hdr = f"{'timestamp':<19}  {'level':<8} {'run_id':<10} {'logger':<16} message"
     else:
         hdr = f"{'timestamp':<19}  {'event_type':<24} {'actor':<12} listing_id / payload"
-    sep = "─" * min(120, os.get_terminal_size(fallback=(120, 40)).columns)
+    try:
+        cols = os.get_terminal_size().columns
+    except OSError:
+        cols = 120
+    sep_char = "─" if sys.stdout.encoding and sys.stdout.encoding.upper() in ("UTF-8", "UTF8") else "-"
+    sep = sep_char * min(120, cols)
     print(_colour(hdr, "\033[1m"))
     print(_colour(sep, "\033[2m"))
 
