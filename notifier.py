@@ -391,28 +391,6 @@ def flush_unnotified(store, now: datetime, morning: bool = False,
     return count
 
 
-def _listing_still_live(url: str) -> bool:
-    """Return True if the listing URL is still accessible on Yad2.
-    A 404 means genuinely removed; anything else (200, 403 Cloudflare block,
-    network error) is treated as still-live to avoid false-positive notifications.
-    """
-    if not url:
-        return False
-    try:
-        resp = httpx.get(
-            url, timeout=10, follow_redirects=True,
-            headers={"User-Agent": (
-                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-                "AppleWebKit/537.36 (KHTML, like Gecko) "
-                "Chrome/137.0.0.0 Safari/537.36")})
-        still_live = resp.status_code != 404
-        log.debug("listing_still_live: url=%s status=%d -> %s",
-                  url, resp.status_code, "LIVE" if still_live else "GONE")
-        return still_live
-    except Exception as e:
-        log.debug("listing_still_live: url=%s network error=%s -> assume LIVE", url, e)
-        return True  # network error → assume still live
-
 
 def flush_removed(store, now: datetime) -> int:
     """Alert that previously-notified listings disappeared from Yad2, then
@@ -422,28 +400,10 @@ def flush_removed(store, now: datetime) -> int:
     if not removed:
         return 0
 
-    # Verify each listing is actually gone — Yad2 sometimes hides listings
-    # from search results without removing them (owner pausing/boosting).
-    # Check the direct URL: 404 = truly removed; anything else = still live.
-    confirmed, false_positives = [], []
-    for x in removed:
-        if _listing_still_live(x.get("listing_url")):
-            false_positives.append(x)
-        else:
-            confirmed.append(x)
-
-    if false_positives:
-        fp_ids = [x["listing_id"] for x in false_positives]
-        log.info("removal false-positive for %s listing(s) still live on Yad2 "
-                 "— clearing removed_at: %s", len(false_positives), fp_ids)
-        store.clear_removed(fp_ids)
-
-    log.debug("removal check: %d candidates, %d confirmed gone, %d false-positives",
-              len(removed), len(confirmed), len(false_positives))
-    if not confirmed:
-        return 0
-
-    removed = confirmed
+    # Plain HTTP URL checks are unreliable — Yad2 is behind Cloudflare/PerimeterX
+    # and returns non-404 challenge pages even for removed listings. The scraper-based
+    # absence detection (2+ calendar days missing from a full scrape) is the source
+    # of truth; no extra URL verification needed.
     chat_settings = {c: store.get_notification_settings(c) for c in _tg_chats()}
     count = len(removed)
     log.info("flushing %s removal alerts (consolidated=%s)", count, count > 3)
