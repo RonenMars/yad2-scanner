@@ -286,15 +286,14 @@ def _trim_log_by_age(path: Path, cutoff: datetime) -> None:
 
 
 def _prune_old_logs() -> None:
-    """Keep logs from the last 144 hours (6 days).
+    """Keep logs from the last 48 hours.
 
     - TimedRotatingFileHandler backup files (scan.log.YYYY-MM-DD): deleted when
-      older than 144 h (the handler already limits to 6 rotations; this is a
-      belt-and-suspenders guard).
+      older than 48 h.
     - Unbounded stderr-capture files (bot.error.log, remind.error.log) written
       by Windows Task Scheduler: trimmed by parsing line timestamps.
     """
-    cutoff = datetime.now(TZ) - timedelta(hours=144)
+    cutoff = datetime.now(TZ) - timedelta(hours=48)
 
     # Rotated scan.log backups.
     for path in LOGS_DIR.glob("scan.log.*"):
@@ -326,8 +325,8 @@ def _prune_old_logs() -> None:
         _s = _dbm.Store()
         if not _s.fallback:
             with _s.conn.cursor() as cur:
-                cur.execute("DELETE FROM app_log WHERE ts < NOW() - INTERVAL '14 days'")
-                cur.execute("DELETE FROM audit_log WHERE ts < NOW() - INTERVAL '90 days'")
+                cur.execute("DELETE FROM app_log WHERE ts < NOW() - INTERVAL '24 hours'")
+                cur.execute("DELETE FROM audit_log WHERE ts < NOW() - INTERVAL '24 hours'")
             for _err_log in ("scan.error.log", "remind.error.log"):
                 _drain_error_log_to_db(LOGS_DIR / _err_log, _s)
         _s.close()

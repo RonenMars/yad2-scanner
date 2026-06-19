@@ -241,14 +241,14 @@ def _resolve_video_dir() -> str | None:
     return run_dir
 
 
-def _prune_old_video_runs(base: str, keep: int) -> None:
-    """Keep only the most recent `keep` run-* folders so the always-on recording
-    can't fill the disk over time (the scheduler runs every 3h)."""
+def _prune_old_video_runs(base: str, max_age_hours: int = 48) -> None:
+    """Delete run-* folders older than `max_age_hours` (default 48 h)."""
     try:
-        runs = sorted(glob.glob(os.path.join(base, "run-*")))
-        for old in runs[:-keep] if keep > 0 else []:
-            shutil.rmtree(old, ignore_errors=True)
-            log.info("pruned old video run %s", os.path.basename(old))
+        cutoff = time.time() - max_age_hours * 3600
+        for run in glob.glob(os.path.join(base, "run-*")):
+            if os.path.getmtime(run) < cutoff:
+                shutil.rmtree(run, ignore_errors=True)
+                log.info("pruned old video run %s", os.path.basename(run))
     except Exception as e:  # noqa: BLE001
         log.debug("video prune failed: %s", e)
 
@@ -957,10 +957,7 @@ def run_scrape(known_ids: set | None = None,
         # and the files are flushed, then prune old runs so disk use is bounded.
         if video_dir:
             _convert_videos_to_mp4(video_dir)
-            # Preserve every session by default; only prune if YAD2_VIDEO_KEEP set.
-            keep = _to_int(os.environ.get("YAD2_VIDEO_KEEP"))
-            if keep:
-                _prune_old_video_runs(os.path.dirname(video_dir), keep)
+            _prune_old_video_runs(os.path.dirname(video_dir))
 
 
 def _looks_blocked_count(result: ScrapeResult) -> bool:
