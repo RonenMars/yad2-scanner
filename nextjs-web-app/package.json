@@ -21,7 +21,7 @@
     "@tanstack/react-virtual": "^3.14.2",
     "date-fns": "^4.4.0",
     "drizzle-orm": "^0.45.2",
-    "next": "16.2.7",
+    "next": "16.2.11",
     "react": "19.2.7",
     "react-dom": "19.2.7",
     "react-hook-form": "^7.79.0",
